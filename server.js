@@ -1,0 +1,545 @@
+require('dotenv').config();
+const express = require('express');
+const path    = require('path');
+const crypto  = require('crypto');
+const { createClient } = require('@supabase/supabase-js');
+
+const app = express();
+app.use(express.json({ limit: '40mb' }));
+// The mobile experience is the product shell.
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
+app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'mobile.html')));
+
+/* ═══════════════════════════════════════
+   SUPABASE — Admin client (service role)
+═══════════════════════════════════════ */
+const supa = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE,
+  { auth: { autoRefreshToken: false, persistSession: false } }
+);
+
+/* Storage buckets — created once on startup */
+async function ensureStorage() {
+  const { error } = await supa.storage.createBucket('nivasa-media', {
+    public: true,
+    fileSizeLimit: 10485760,
+    allowedMimeTypes: ['image/jpeg','image/png','image/webp','image/gif','application/pdf'],
+  });
+  if (error && !error.message.toLowerCase().includes('already exists')) {
+    console.warn('Storage note:', error.message);
+  } else {
+    console.log('📦 Storage bucket "nivasa-media" ready');
+  }
+  const { error: evidenceError } = await supa.storage.createBucket('nivasa-evidence', {
+    public: false,
+    fileSizeLimit: 26214400,
+    allowedMimeTypes: ['image/jpeg','image/png','image/webp','image/gif','video/mp4','application/pdf'],
+  });
+  if (evidenceError && !evidenceError.message.toLowerCase().includes('already exists')) {
+    console.warn('Private evidence storage note:', evidenceError.message);
+  } else {
+    console.log('🔒 Private evidence storage ready');
+  }
+}
+
+/* ═══════════════════════════════════════
+   AUTH MIDDLEWARE — verify Supabase JWT
+═══════════════════════════════════════ */
+async function auth(req, res, next) {
+  const token = (req.headers.authorization || '').replace('Bearer ', '').trim();
+  if (!token) return res.status(401).json({ error: 'Not authenticated.' });
+  const { data: { user }, error } = await supa.auth.getUser(token);
+  if (error || !user) return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  const { data: profile } = await supa.from('profiles').select('*').eq('id', user.id).single();
+  req.user = { id: user.id, email: user.email, ...(profile || {}) };
+  next();
+}
+
+function requireLandlord(req, res, next) {
+  if (req.user?.role !== 'landlord') return res.status(403).json({ error: 'Landlord access only.' });
+  next();
+}
+
+function requireTenant(req, res, next) {
+  if (req.user?.role !== 'tenant') return res.status(403).json({ error: 'Tenant access only.' });
+  next();
+}
+
+/* ═══════════════════════════════════════
+   PROFILE ENDPOINTS
+═══════════════════════════════════════ */
+
+// GET /api/profile — get current user profile
+app.get('/api/profile', auth, async (req, res) => {
+  res.json({ user: req.user });
+});
+
+// POST /api/profile — create or update profile (called after signup/OAuth)
+app.post('/api/profile', auth, async (req, res) => {
+  try {
+    const { name, phone, role, termsAccepted, privacyAccepted } = req.body || {};
+    if (!['tenant','landlord'].includes(role)) return res.status(400).json({ error: 'Role must be tenant or landlord.' });
+    const { data, error } = await supa.from('profiles').upsert({
+      id: req.user.id,
+      name: (name || '').trim() || req.user.email.split('@')[0],
+      phone: (phone || '').replace(/\D/g, ''),
+      role,
+      terms_accepted_at: termsAccepted ? new Date().toISOString() : req.user.terms_accepted_at || null,
+      privacy_accepted_at: privacyAccepted ? new Date().toISOString() : req.user.privacy_accepted_at || null,
+    }, { onConflict: 'id' }).select().single();
+    if (error) throw error;
+    res.json({ user: { id: req.user.id, email: req.user.email, ...data } });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/* ═══════════════════════════════════════
+   HELPERS — DealGuard & Enrichment
+═══════════════════════════════════════ */
+const DAY    = 86400000;
+const inr    = n => '₹' + Math.round(n).toLocaleString('en-IN');
+const median = a => { const s=[...a].sort((x,y)=>x-y),m=s.length>>1; return s.length%2?s[m]:(s[m-1]+s[m])/2; };
+
+const LOCALITY_COORDS = {
+  'Gachibowli':    { lat:17.4401,lng:78.3489 }, 'Kondapur':     { lat:17.4623,lng:78.3571 },
+  'Madhapur':      { lat:17.4504,lng:78.3799 }, 'Miyapur':      { lat:17.4969,lng:78.3293 },
+  'Banjara Hills': { lat:17.4108,lng:78.4321 }, 'Jubilee Hills':{ lat:17.4244,lng:78.4098 },
+  'HITEC City':    { lat:17.4471,lng:78.3748 }, 'Kukatpally':   { lat:17.4849,lng:78.3972 },
+  'Ameerpet':      { lat:17.4358,lng:78.4466 }, 'Manikonda':    { lat:17.4054,lng:78.3893 },
+  'Nanakramguda':  { lat:17.4262,lng:78.3461 }, 'Begumpet':     { lat:17.4432,lng:78.4683 },
+};
+
+/* Convert snake_case DB row → camelCase listing object */
+function fromDb(r) {
+  return {
+    id: r.id, title: r.title, locality: r.locality, address: r.address || r.locality,
+    type: r.type || 'Apartment', bhk: r.bhk, furnishing: r.furnishing || 'Unfurnished',
+    rent: r.rent, maintenance: r.maintenance || 0, parking: r.parking || 0,
+    deposit: r.deposit, brokerage: r.brokerage || 0,
+    oneTimeFees: r.one_time_fees || 0, utilitiesEst: r.utilities_est || 0,
+    commuteMins: r.commute_mins, amenities: r.amenities || [],
+    reconfirmedOn: r.reconfirmed_on, photoCount: r.photo_count || 0,
+    photoUrls: r.photo_urls || [], verification: r.verification || 'Not yet verified',
+    description: r.description || '', carpetArea: r.carpet_area,
+    floor: r.floor_num, totalFloors: r.total_floors, facing: r.facing || 'East',
+    ageYears: r.age_years || 0, society: r.society || r.title,
+    availableFrom: r.available_from, ownerName: r.owner_name || 'Owner',
+    ownerPhone: r.owner_phone || '', ownerId: r.owner_id,
+    rating: r.rating || 0, reviewCount: r.review_count || 0,
+    reviews: r.reviews || [], nearbyPlaces: r.nearby_places || [],
+    priceTrend: r.price_trend || [], tags: r.tags || [],
+  };
+}
+
+/* Convert database enquiry fields to the client-facing shape. */
+function enquiryFromDb(r) {
+  return {
+    id: r.id,
+    listingId: r.listing_id,
+    tenantId: r.tenant_id,
+    name: r.name,
+    phone: r.phone,
+    message: r.message || '',
+    status: r.status,
+    sentAt: r.sent_at,
+  };
+}
+
+function dealGuard(l) {
+  const confirmed = l.rent + l.maintenance + l.parking;
+  const estimatedTotal = confirmed + l.utilitiesEst;
+  const upfront = l.deposit == null ? null : l.deposit + l.brokerage + l.oneTimeFees;
+  return {
+    monthly: { confirmed, utilitiesEstimate: l.utilitiesEst, estimatedTotal },
+    upfront: { total: upfront, status: l.deposit == null ? 'Deposit not disclosed' : 'Disclosed by listing' },
+    perPersonEstimate: Math.round(estimatedTotal / Math.max(1, l.bhk)),
+  };
+}
+
+function computeFlags(l, allListings) {
+  const f = [];
+  if (l.deposit == null) f.push({ sev:'warn', msg:'Security deposit not disclosed. Ask before visiting.' });
+  else if (l.deposit > l.rent * 10) f.push({ sev:'review', msg:`Deposit is ${(l.deposit/l.rent).toFixed(1)}x rent — unusually high. Verify.` });
+  const peers = allListings.filter(x=>x.id!==l.id&&x.locality===l.locality&&x.bhk===l.bhk).map(x=>x.rent);
+  if (peers.length) { const m=median(peers); if(l.rent>1.5*m) f.push({sev:'review',msg:`Rent is ${Math.round((l.rent/m-1)*100)}% above similar listings in ${l.locality}.`}); }
+  const days = l.reconfirmedOn ? Math.floor((Date.now()-new Date(l.reconfirmedOn))/DAY) : 999;
+  if (days > 30) f.push({ sev:'info', msg:`Availability last reconfirmed ${days} days ago.` });
+  if (!l.photoCount && !l.photoUrls?.length) f.push({ sev:'info', msg:'No photos provided.' });
+  return f;
+}
+
+function enrich(l, allListings) {
+  const coords = LOCALITY_COORDS[l.locality] || { lat:17.4431,lng:78.3756 };
+  return {
+    ...l,
+    lat: coords.lat + (((l.id * 7) % 19) - 9) * 0.003,
+    lng: coords.lng + (((l.id * 13) % 19) - 9) * 0.003,
+    dealGuard: dealGuard(l),
+    flags: computeFlags(l, allListings),
+  };
+}
+
+async function fetchAll() {
+  const { data, error } = await supa.from('listings').select('*').order('id');
+  if (error) throw error;
+  return (data || []).map(fromDb);
+}
+
+/* ═══════════════════════════════════════
+   LISTING ENDPOINTS
+═══════════════════════════════════════ */
+
+// GET /api/listings — search + filter
+app.get('/api/listings', async (req, res) => {
+  try {
+    const { q='', maxRent, bhk, type, furnishing, noBrokerage } = req.query;
+    let query = supa.from('listings').select('*').order('id');
+    if (maxRent)              query = query.lte('rent', +maxRent);
+    if (bhk)                  query = query.eq('bhk', +bhk);
+    if (type)                 query = query.eq('type', type);
+    if (furnishing)           query = query.eq('furnishing', furnishing);
+    if (noBrokerage === '1')  query = query.eq('brokerage', 0);
+    const { data, error } = await query;
+    if (error) throw error;
+    const term = q.toLowerCase();
+    let listings = (data||[]).map(fromDb);
+    if (term) listings = listings.filter(l=>[l.title,l.locality,l.address,l.society,...(l.tags||[])].join(' ').toLowerCase().includes(term));
+    res.json(listings.map(l=>enrich(l,listings)));
+  } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/listings/:id — single listing with full detail
+app.get('/api/listings/:id', async (req, res) => {
+  try {
+    const { data, error } = await supa.from('listings').select('*').eq('id', +req.params.id).single();
+    if (error || !data) return res.status(404).json({ error: 'Not found' });
+    const all = await fetchAll();
+    res.json(enrich(fromDb(data), all));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /api/listings — create listing (landlord, after DigiLocker)
+app.post('/api/listings', auth, requireLandlord, async (req, res) => {
+  try {
+    const b = req.body || {};
+    if (!b.title || !b.locality || !(+b.rent > 0) || !(+b.bhk > 0))
+      return res.status(400).json({ error: 'Missing: title, locality, rent, bhk' });
+    const num = v => (v===''||v==null ? 0 : +v);
+    const { data, error } = await supa.from('listings').insert({
+      owner_id: req.user.id,
+      title: b.title, locality: b.locality, address: b.address || b.locality,
+      type: b.type || 'Apartment', bhk: +b.bhk, furnishing: b.furnishing || 'Unfurnished',
+      rent: +b.rent, maintenance: num(b.maintenance), parking: num(b.parking),
+      deposit: (b.deposit===''||b.deposit==null) ? null : +b.deposit,
+      brokerage: num(b.brokerage), one_time_fees: num(b.oneTimeFees||b.one_time_fees),
+      utilities_est: num(b.utilitiesEst||b.utilities_est),
+      commute_mins: b.commuteMins ? +b.commuteMins : null,
+      amenities: Array.isArray(b.amenities) ? b.amenities : [],
+      reconfirmed_on: new Date().toISOString().slice(0,10),
+      photo_count: Array.isArray(b.photoUrls) ? b.photoUrls.length : 0,
+      photo_urls: Array.isArray(b.photoUrls) ? b.photoUrls : [], verification: 'Not yet verified',
+      description: b.description || '',
+      carpet_area: num(b.carpetArea), floor_num: num(b.floor), total_floors: num(b.totalFloors),
+      facing: b.facing || 'East', age_years: num(b.ageYears), society: b.society || b.title,
+      available_from: b.availableFrom || new Date().toISOString().slice(0,10),
+      owner_name: b.ownerName || req.user.name || 'Owner',
+      owner_phone: b.ownerPhone || req.user.phone || '',
+      rating: 0, review_count: 0, reviews: [], nearby_places: [],
+      price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
+    }).select().single();
+    if (error) throw error;
+    const all = await fetchAll();
+    res.status(201).json(enrich(fromDb(data), all));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// DELETE /api/listings/:id
+app.delete('/api/listings/:id', auth, requireLandlord, async (req, res) => {
+  try {
+    const { error } = await supa.from('listings').delete().eq('id', +req.params.id).eq('owner_id', req.user.id);
+    if (error) throw error;
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   LANDLORD ENDPOINTS
+═══════════════════════════════════════ */
+
+// GET /api/landlord/listings
+app.get('/api/landlord/listings', auth, requireLandlord, async (req, res) => {
+  try {
+    const { data, error } = await supa.from('listings').select('*').eq('owner_id', req.user.id).order('created_at', { ascending: false });
+    if (error) throw error;
+    const listings = (data||[]).map(fromDb);
+    res.json(listings.map(l=>enrich(l,listings)));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/landlord/enquiries
+app.get('/api/landlord/enquiries', auth, requireLandlord, async (req, res) => {
+  try {
+    const { data: myL } = await supa.from('listings').select('id').eq('owner_id', req.user.id);
+    const ids = (myL||[]).map(l=>l.id);
+    if (!ids.length) return res.json([]);
+    const { data, error } = await supa.from('enquiries').select('*').in('listing_id', ids).order('sent_at', { ascending: false });
+    if (error) throw error;
+    res.json((data || []).map(enquiryFromDb));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   ENQUIRY
+═══════════════════════════════════════ */
+app.post('/api/enquiry', async (req, res) => {
+  try {
+    const { listingId, name, phone, message, tenantId } = req.body || {};
+    if (!listingId || !name || !phone) return res.status(400).json({ error: 'Missing fields.' });
+    const { data, error } = await supa.from('enquiries').insert({
+      listing_id: +listingId, name, phone, message: message||'',
+      tenant_id: tenantId||null, status: 'New',
+    }).select().single();
+    if (error) throw error;
+    res.json({ success: true, id: data.id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   UTILITY ENDPOINTS
+═══════════════════════════════════════ */
+
+// GET /api/localities
+app.get('/api/localities', async (req, res) => {
+  try {
+    const q = (req.query.q||'').toLowerCase();
+    const { data } = await supa.from('listings').select('locality');
+    const all = [...new Set((data||[]).map(r=>r.locality))].sort();
+    res.json(q ? all.filter(l=>l.toLowerCase().includes(q)) : all);
+  } catch (e) { res.json([]); }
+});
+
+// GET /api/stats
+app.get('/api/stats', async (req, res) => {
+  try {
+    const { data } = await supa.from('listings').select('rent, locality, brokerage, verification');
+    const L = data||[];
+    res.json({
+      totalListings: L.length,
+      avgRent: L.length ? Math.round(L.reduce((s,l)=>s+l.rent,0)/L.length) : 0,
+      localities: [...new Set(L.map(l=>l.locality))].length,
+      noBrokerage: L.filter(l=>l.brokerage===0).length,
+      verified: L.filter(l=>l.verification&&l.verification.includes('Verified on')).length,
+    });
+  } catch (e) { res.json({ totalListings:0, avgRent:0, localities:0, noBrokerage:0, verified:0 }); }
+});
+
+// GET /api/trending
+app.get('/api/trending', async (req, res) => {
+  try {
+    const { data } = await supa.from('listings').select('locality, rent');
+    const counts={};
+    (data||[]).forEach(l=>{ counts[l.locality]=(counts[l.locality]||0)+1; });
+    res.json(Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,count])=>({
+      name, count,
+      avgRent: Math.round((data||[]).filter(l=>l.locality===name).reduce((s,l)=>s+l.rent,0)/count),
+    })));
+  } catch (e) { res.json([]); }
+});
+
+// POST /api/recommend
+app.post('/api/recommend', async (req, res) => {
+  try {
+    const { budget, bhk, type, mustAmenities=[], weights={} } = req.body || {};
+    const w = { affordability:3, commute:2, amenities:2, ...weights };
+    const listings = await fetchAll();
+    const pool = listings.map(l => {
+      const total = dealGuard(l).monthly.estimatedTotal;
+      const miss = mustAmenities.filter(a=>!l.amenities.includes(a));
+      const fails = [];
+      if (budget&&total>+budget)        fails.push(`Est. total ${inr(total)} exceeds budget of ${inr(+budget)}`);
+      if (bhk&&l.bhk!==+bhk)           fails.push(`${l.bhk} BHK ≠ ${bhk} BHK`);
+      if (type&&type!=='Any'&&l.type!==type) fails.push(`Type is ${l.type}, not ${type}`);
+      if (miss.length)                  fails.push(`Missing: ${miss.join(', ')}`);
+      return { l, total, fails };
+    });
+    const ok = pool.filter(c=>!c.fails.length);
+    const scale=(x,a,b,inv)=>x==null?0.5:b===a?1:inv?(b-x)/(b-a):(x-a)/(b-a);
+    const tLo=Math.min(...ok.map(c=>c.total)), tHi=Math.max(...ok.map(c=>c.total));
+    const cs=ok.map(c=>c.l.commuteMins).filter(x=>x!=null);
+    const cLo=cs.length?Math.min(...cs):0, cHi=cs.length?Math.max(...cs):0;
+    const maxAm=Math.max(1,...ok.map(c=>c.l.amenities.length));
+    const W=(w.affordability+w.commute+w.amenities)||1;
+    const eligible = ok.map(c=>{
+      const s1=scale(c.total,tLo,tHi,true), s2=scale(c.l.commuteMins,cLo,cHi,true), s3=c.l.amenities.length/maxAm;
+      const score=Math.round(100*(w.affordability*s1+w.commute*s2+w.amenities*s3)/W);
+      const reasons=[`Est. monthly total ${inr(c.total)}${c.total===tLo?' (lowest among matches)':''}`];
+      if(c.l.commuteMins!=null) reasons.push(`~${c.l.commuteMins} min commute (estimate)`);
+      if(mustAmenities.length) reasons.push(`Has all ${mustAmenities.length} must-have amenities`);
+      const tradeoffs=[];
+      const up=dealGuard(c.l).upfront.total;
+      if(up==null) tradeoffs.push('Deposit not disclosed');
+      else if(up>c.total*3) tradeoffs.push(`High upfront: ${inr(up)}`);
+      if(c.l.commuteMins>45) tradeoffs.push(`Longer commute (~${c.l.commuteMins} min)`);
+      if(c.l.brokerage>0) tradeoffs.push(`Brokerage: ${inr(c.l.brokerage)}`);
+      return { ...enrich(c.l,listings), score, reasons, tradeoffs };
+    }).sort((a,b)=>b.score-a.score);
+    const ineligible = pool.filter(c=>c.fails.length).map(c=>({...enrich(c.l,listings), reasons:c.fails}));
+    res.json({ eligible, ineligible });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   TENANT PRIVATE DATA — shared expenses
+═══════════════════════════════════════ */
+app.get('/api/tenant/split', auth, requireTenant, async (req, res) => {
+  try {
+    const { data, error } = await supa.from('tenant_private_data').select('split_data, updated_at').eq('owner_id', req.user.id).maybeSingle();
+    if (error) throw error;
+    res.json({ data: data?.split_data || { members: [], bills: [] }, updatedAt: data?.updated_at || null });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.put('/api/tenant/split', auth, requireTenant, async (req, res) => {
+  try {
+    const split = req.body?.data;
+    if (!split || !Array.isArray(split.members) || !Array.isArray(split.bills)) return res.status(400).json({ error: 'Invalid shared-expense data.' });
+    if (split.members.length > 25 || split.bills.length > 500) return res.status(400).json({ error: 'Shared-expense data is too large.' });
+    const { error } = await supa.from('tenant_private_data').upsert({
+      owner_id: req.user.id, split_data: split, updated_at: new Date().toISOString(),
+    }, { onConflict: 'owner_id' });
+    if (error) throw error;
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   PRIVATE CONDITION EVIDENCE
+═══════════════════════════════════════ */
+function decodeUpload(file, filename, maxBytes) {
+  if (!file || !filename) throw new Error('Missing file or filename.');
+  const base64 = file.replace(/^data:[^;]+;base64,/, '');
+  const buffer = Buffer.from(base64, 'base64');
+  if (!buffer.length || buffer.length > maxBytes) throw new Error(`Files must be no larger than ${Math.floor(maxBytes / 1048576)} MB.`);
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  const mime = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', mp4:'video/mp4', pdf:'application/pdf' }[ext];
+  if (!mime) throw new Error('Only JPG, PNG, WebP, GIF, MP4 and PDF files are supported.');
+  return { buffer, ext, mime, safeName: filename.replace(/[^a-zA-Z0-9._-]/g, '_') };
+}
+
+app.post('/api/evidence/upload', auth, async (req, res) => {
+  try {
+    const { buffer, ext, mime, safeName } = decodeUpload(req.body?.file, req.body?.filename, 26214400);
+    const storagePath = `evidence/${req.user.id}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
+    const { error } = await supa.storage.from('nivasa-evidence').upload(storagePath, buffer, { contentType: mime, upsert: false });
+    if (error) throw error;
+    res.status(201).json({
+      path: storagePath, filename: safeName, mime, bytes: buffer.length,
+      sha256: crypto.createHash('sha256').update(buffer).digest('hex'),
+    });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
+
+app.post('/api/condition-reports', auth, async (req, res) => {
+  try {
+    const { listingId, reportType, area='', description='', evidence=[], consent } = req.body || {};
+    if (!consent) return res.status(400).json({ error: 'You must confirm that this report is accurate to the best of your knowledge.' });
+    if (!['move_in','maintenance','move_out'].includes(reportType)) return res.status(400).json({ error: 'Invalid report type.' });
+    if (!listingId || !String(area).trim() || !String(description).trim()) return res.status(400).json({ error: 'Choose a listing and describe the location and condition.' });
+    const { data: listing, error: listingError } = await supa.from('listings').select('id, owner_id').eq('id', +listingId).single();
+    if (listingError || !listing) return res.status(404).json({ error: 'Listing not found.' });
+    if (req.user.role === 'landlord' && listing.owner_id !== req.user.id) return res.status(403).json({ error: 'You can only report condition for your own listings.' });
+    const safeEvidence = Array.isArray(evidence) ? evidence.slice(0, 10).filter(item => item && typeof item.path === 'string' && item.path.startsWith(`evidence/${req.user.id}/`)).map(item => ({
+      path: item.path, filename: String(item.filename || 'evidence').slice(0, 180), mime: item.mime, bytes: +item.bytes || 0, sha256: item.sha256,
+    })) : [];
+    const { data, error } = await supa.from('condition_reports').insert({
+      listing_id: +listingId, submitted_by: req.user.id, report_type: reportType,
+      area: String(area).trim().slice(0, 160), description: String(description).trim().slice(0, 5000),
+      evidence: safeEvidence, consented_at: new Date().toISOString(),
+    }).select().single();
+    if (error) throw error;
+    res.status(201).json(data);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.get('/api/condition-reports', auth, async (req, res) => {
+  try {
+    const { data: own, error: ownError } = await supa.from('condition_reports').select('*').eq('submitted_by', req.user.id).order('created_at', { ascending: false });
+    if (ownError) throw ownError;
+    let reports = own || [];
+    if (req.user.role === 'landlord') {
+      const { data: listings, error: listingsError } = await supa.from('listings').select('id').eq('owner_id', req.user.id);
+      if (listingsError) throw listingsError;
+      const ids = (listings || []).map(l => l.id);
+      if (ids.length) {
+        const { data: related, error: relatedError } = await supa.from('condition_reports').select('*').in('listing_id', ids).order('created_at', { ascending: false });
+        if (relatedError) throw relatedError;
+        reports = [...reports, ...(related || []).filter(r => !reports.some(x => x.id === r.id))].sort((a,b) => new Date(b.created_at) - new Date(a.created_at));
+      }
+    }
+    const withUrls = await Promise.all(reports.map(async report => ({
+      ...report,
+      evidence: await Promise.all((report.evidence || []).map(async item => {
+        const { data } = await supa.storage.from('nivasa-evidence').createSignedUrl(item.path, 3600);
+        return { ...item, url: data?.signedUrl || null };
+      })),
+    })));
+    res.json(withUrls);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/condition-reports/:id', auth, async (req, res) => {
+  try {
+    const { data: report, error: findError } = await supa.from('condition_reports').select('*').eq('id', req.params.id).eq('submitted_by', req.user.id).single();
+    if (findError || !report) return res.status(404).json({ error: 'Report not found.' });
+    const paths = (report.evidence || []).map(item => item.path).filter(Boolean);
+    if (paths.length) { const { error } = await supa.storage.from('nivasa-evidence').remove(paths); if (error) throw error; }
+    const { error } = await supa.from('condition_reports').delete().eq('id', report.id);
+    if (error) throw error;
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   AGREEMENT DRAFTS
+═══════════════════════════════════════ */
+app.post('/api/agreements', auth, async (req, res) => {
+  try {
+    const { details, disclaimerAccepted } = req.body || {};
+    if (!disclaimerAccepted) return res.status(400).json({ error: 'Acknowledge that this is a draft and not legal advice before saving.' });
+    if (!details || typeof details !== 'object') return res.status(400).json({ error: 'Agreement details are required.' });
+    const { data, error } = await supa.from('agreement_drafts').insert({ created_by: req.user.id, details, disclaimer_accepted_at: new Date().toISOString() }).select('id, created_at').single();
+    if (error) throw error;
+    res.status(201).json(data);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   PHOTO UPLOAD → Supabase Storage
+═══════════════════════════════════════ */
+app.post('/api/upload', auth, async (req, res) => {
+  try {
+    const { file, filename, folder } = req.body || {};
+    if (!file || !filename) return res.status(400).json({ error: 'Missing file or filename' });
+    const base64 = file.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(base64, 'base64');
+    const ext = (filename.split('.').pop() || 'jpg').toLowerCase();
+    const mime = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', pdf:'application/pdf' }[ext] || 'image/jpeg';
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const storagePath = `${folder||'misc'}/${req.user.id}/${Date.now()}_${safeName}`;
+    const { error: upErr } = await supa.storage.from('nivasa-media').upload(storagePath, buffer, { contentType: mime, upsert: false });
+    if (upErr) throw upErr;
+    const { data: { publicUrl } } = supa.storage.from('nivasa-media').getPublicUrl(storagePath);
+    res.json({ url: publicUrl, path: storagePath });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+const PORT = process.env.PORT || 3000;
+async function start() {
+  await ensureStorage();
+  app.listen(PORT, () => console.log(`\n🏠 Nivasa + Supabase running at http://localhost:${PORT}\n`));
+}
+start();

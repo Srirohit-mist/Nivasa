@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1792183744947,
+    "name": "Rahul Sharma",
+    "email": "rahul@example.com",
+    "phone": "9876543210",
+    "role": "tenant",
+    "salt": "a25989814036c089d5ff39b5f2d77e19",
+    "password": "8f84c672eff0e543c9e9429dfdd04c21667addc901701d089427a5a88791ae4a",
+    "createdAt": "2026-10-16T20:49:04.947Z"
+  }
+]
