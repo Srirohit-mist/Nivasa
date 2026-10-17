@@ -967,7 +967,13 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 
 <!-- LL LISTINGS -->
 <div id="view-ll-listings" class="view">
-  <div class="ll-hdr tab-hdr"><div class="tab-ey" style="color:var(--gold)">Manage</div><div class="tab-ttl" style="color:var(--cream)"><strong>My listings</strong></div></div>
+  <div class="ll-hdr tab-hdr" style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div class="tab-ey" style="color:var(--gold)">Manage</div>
+      <div class="tab-ttl" style="color:var(--cream)"><strong>My listings</strong></div>
+    </div>
+    <button onclick="switchLLView('ll-home')" style="background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 14px;color:var(--cream);font:600 12px 'Inter',sans-serif;cursor:pointer">← Home</button>
+  </div>
   <div style="padding:14px 16px">
     <button class="btn-primary" onclick="switchLLView('ll-add')" style="margin-bottom:14px">+ Add new listing</button>
     <div id="ll-listings-grid">
@@ -978,7 +984,13 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 
 <!-- LL ENQUIRIES -->
 <div id="view-ll-enquiries" class="view">
-  <div class="ll-hdr tab-hdr"><div class="tab-ey" style="color:var(--gold)">Inbox</div><div class="tab-ttl" style="color:var(--cream)"><strong>Tenant enquiries</strong></div></div>
+  <div class="ll-hdr tab-hdr" style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div class="tab-ey" style="color:var(--gold)">Inbox</div>
+      <div class="tab-ttl" style="color:var(--cream)"><strong>Tenant enquiries</strong></div>
+    </div>
+    <button onclick="switchLLView('ll-home')" style="background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 14px;color:var(--cream);font:600 12px 'Inter',sans-serif;cursor:pointer">← Home</button>
+  </div>
   <div style="padding:14px 16px" id="ll-inq-grid">
     <div style="text-align:center;padding:32px;color:var(--muted);font-size:13px">No enquiries yet.</div>
   </div>
@@ -986,7 +998,13 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 
 <!-- LL ADD LISTING -->
 <div id="view-ll-add" class="view">
-  <div class="ll-hdr tab-hdr"><div class="tab-ey" style="color:var(--gold)">New listing</div><div class="tab-ttl" style="color:var(--cream)">List your<br><strong>property</strong></div></div>
+  <div class="ll-hdr tab-hdr" style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div class="tab-ey" style="color:var(--gold)">New listing</div>
+      <div class="tab-ttl" style="color:var(--cream)">List your<br><strong>property</strong></div>
+    </div>
+    <button onclick="switchLLView('ll-home')" style="background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 14px;color:var(--cream);font:600 12px 'Inter',sans-serif;cursor:pointer">← Home</button>
+  </div>
   <form style="padding:16px" id="llListForm" onsubmit="submitLLListing(event)">
     <div class="section-box">
       <div class="sb-title">🏠 Property details</div>
@@ -1164,7 +1182,13 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 
 <!-- ══════════ PROPERTY CONDITION REPORT ══════════ -->
 <div id="view-condition" class="view">
-  <div class="ll-hdr tab-hdr"><div class="tab-ey" style="color:var(--gold)">Private evidence</div><div class="tab-ttl" style="color:var(--cream)">Property<br><strong>condition report</strong></div></div>
+  <div class="ll-hdr tab-hdr" style="display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div class="tab-ey" style="color:var(--gold)">Private evidence</div>
+      <div class="tab-ttl" style="color:var(--cream)">Property<br><strong>condition report</strong></div>
+    </div>
+    <button onclick="switchLLView('ll-home')" style="background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;padding:8px 14px;color:var(--cream);font:600 12px 'Inter',sans-serif;cursor:pointer">← Home</button>
+  </div>
   <div style="padding:14px 16px">
     <div class="agree-disc">Evidence is private to the report parties. The server records receipt time and a file hash; neither proves when a photo was taken or who caused an issue.</div>
     <div class="section-box">
@@ -1172,7 +1196,17 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
       <div class="f-group"><div class="f-label">Report type</div><select class="f-input" id="cr-type"><option value="move_in">Move-in condition</option><option value="maintenance">Maintenance issue</option><option value="move_out">Move-out condition</option></select></div>
       <div class="f-group"><div class="f-label">Room or area</div><input class="f-input" id="cr-area" maxlength="160" placeholder="e.g. Kitchen ceiling"></div>
       <div class="f-group"><div class="f-label">What did you observe?</div><textarea class="f-input" id="cr-description" rows="4" maxlength="5000" placeholder="Describe visible condition, date and any action needed."></textarea></div>
-      <div class="f-group"><div class="f-label">Camera evidence</div><button class="btn-ghost" type="button" onclick="captureConditionPhoto()">📷 Take photo in Nivasa</button><div id="cr-files-list" style="font-size:12px;color:var(--muted);margin-top:8px">Camera-only evidence is available in the Nivasa APK. Gallery and file uploads are not accepted.</div></div>
+      <div class="f-group">
+        <div class="f-label">Evidence (photos &amp; videos)</div>
+        <input type="file" id="cr-media-input" accept="image/*,video/*" multiple capture="environment"
+          style="display:none" onchange="handleConditionMedia(this)">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <button class="btn-ghost" type="button" onclick="document.getElementById('cr-media-input').setAttribute('capture','environment');document.getElementById('cr-media-input').click()">📷 Take Photo / Video</button>
+          <button class="btn-ghost" type="button" onclick="document.getElementById('cr-media-input').removeAttribute('capture');document.getElementById('cr-media-input').click()">📁 Choose from Gallery</button>
+        </div>
+        <div id="cr-files-list" style="font-size:12px;color:var(--muted);margin-top:4px">No files attached yet.</div>
+        <div id="cr-preview-grid" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px"></div>
+      </div>
       <label style="display:flex;gap:9px;align-items:flex-start;font-size:12px;line-height:1.5;color:var(--ink2)"><input type="checkbox" id="cr-consent" style="margin-top:3px"> I confirm this report is accurate to the best of my knowledge and I have permission to upload these files.</label>
       <button class="btn-primary" style="margin-top:14px" onclick="submitConditionReport()">Save condition report</button>
       <p id="cr-msg" style="font-size:12px;margin-top:8px;color:var(--muted)"></p>
@@ -1397,13 +1431,26 @@ function renderLLEnquiries(){
     const ph=e.phone.replace(/\D/g,'');
     const prop=l?l.title:'my property';
     const waMsg=encodeURIComponent('Hi '+e.name+', I saw your enquiry on Nivasa regarding '+prop+'. Let me know when you are free to talk.');
+    const status=e.status||'pending';
+    const statusBadge=status==='accepted'
+      ?'<span style="background:#d1fae5;color:#065f46;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">✅ Accepted</span>'
+      :status==='rejected'
+      ?'<span style="background:#fee2e2;color:#991b1b;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">❌ Rejected</span>'
+      :'<span style="background:#fef3c7;color:#92400e;border-radius:20px;padding:3px 10px;font-size:11px;font-weight:700">⏳ Pending</span>';
+    const actionBtns=status==='pending'
+      ?`<button class="inq-btn" style="background:#d1fae5;color:#065f46;border-color:#6ee7b7" onclick="updateEnquiryStatus('${e.id}','accepted')">✅ Accept</button>
+         <button class="inq-btn" style="background:#fee2e2;color:#991b1b;border-color:#fca5a5" onclick="updateEnquiryStatus('${e.id}','rejected')">❌ Reject</button>`
+      :`<button class="inq-btn" style="background:#f1f5f9;color:var(--ink2);border-color:#e2e8f0" onclick="updateEnquiryStatus('${e.id}','pending')">↩ Undo</button>`;
     return`<div class="inq-card">
       <div class="inq-hdr">
         <div>
           <div class="inq-name">${esc(e.name)}</div>
           <div class="inq-prop">Re: ${esc(l?l.title:'Unknown listing')}</div>
         </div>
-        <div class="inq-time">${new Date(e.sentAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</div>
+        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:5px">
+          <div class="inq-time">${new Date(e.sentAt).toLocaleDateString('en-IN',{day:'numeric',month:'short'})}</div>
+          ${statusBadge}
+        </div>
       </div>
       ${e.message?`<div class="inq-msg">${esc(e.message)}</div>`:''}
       <div style="font-size:11px;color:var(--muted);margin-bottom:8px">📞 ${esc(e.phone)}</div>
@@ -1411,8 +1458,27 @@ function renderLLEnquiries(){
         <button class="inq-btn call" onclick="window.location.href='tel:${ph}'">📞 Call</button>
         <button class="inq-btn wa" onclick="window.open('https://wa.me/91${ph}?text=${waMsg}')">💬 WhatsApp</button>
       </div>
+      <div class="inq-actions" style="margin-top:6px">${actionBtns}</div>
     </div>`;
   }).join('');
+}
+
+async function updateEnquiryStatus(enquiryId, status) {
+  try {
+    await api('/api/enquiry/'+enquiryId+'/status', {
+      method: 'PATCH',
+      headers: {'Content-Type':'application/json','Authorization':'Bearer '+S.token},
+      body: JSON.stringify({status})
+    });
+    // Update local state
+    const idx = S.llEnquiries.findIndex(e=>e.id==enquiryId);
+    if(idx>=0) S.llEnquiries[idx].status=status;
+    renderLLEnquiries();
+    renderLLRecentInq();
+    showToast(status==='accepted'?'✅ Enquiry accepted — tenant notified!':status==='rejected'?'❌ Enquiry declined':'↩ Status reset to pending');
+  } catch(e) {
+    showToast('Could not update status: '+e.message);
+  }
 }
 
 
@@ -1928,8 +1994,52 @@ async function captureConditionPhoto(){
 async function submitConditionReport(){
   const msg=$('cr-msg');const listingId=$('cr-listing').value;
   if(!listingId){msg.style.color='var(--err)';msg.textContent='Select a property first.';return;}
-  try{await api('/api/condition-reports',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},body:JSON.stringify({listingId,reportType:$('cr-type').value,area:$('cr-area').value,description:$('cr-description').value,evidence:conditionEvidence,consent:$('cr-consent').checked})});conditionEvidence=[];$('cr-files-list').textContent='No camera photos attached.';$('cr-area').value='';$('cr-description').value='';$('cr-consent').checked=false;msg.style.color='var(--ok)';msg.textContent='Condition report saved with server receipt time.';loadConditionReports();}catch(e){msg.style.color='var(--err)';msg.textContent=e.message;}
+  if(!$('cr-consent').checked){msg.style.color='var(--err)';msg.textContent='Please confirm the report is accurate.';return;}
+  msg.style.color='var(--muted)';msg.textContent='Uploading evidence…';
+  try{
+    await api('/api/condition-reports',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},body:JSON.stringify({listingId,reportType:$('cr-type').value,area:$('cr-area').value,description:$('cr-description').value,evidence:conditionEvidence,consent:$('cr-consent').checked})});
+    conditionEvidence=[];
+    $('cr-files-list').textContent='No files attached yet.';
+    $('cr-preview-grid').innerHTML='';
+    $('cr-area').value='';$('cr-description').value='';$('cr-consent').checked=false;
+    msg.style.color='var(--ok)';msg.textContent='Condition report saved with server receipt time.';
+    loadConditionReports();
+  }catch(e){msg.style.color='var(--err)';msg.textContent=e.message;}
 }
+
+/* handle file/video picker for condition reports */
+async function handleConditionMedia(input) {
+  const files = Array.from(input.files);
+  if(!files.length) return;
+  const list = $('cr-files-list');
+  const preview = $('cr-preview-grid');
+  list.textContent = 'Uploading ' + files.length + ' file(s)…';
+  let uploaded = 0, failed = 0;
+  for (const file of files) {
+    if(conditionEvidence.length >= 10){ showToast('Max 10 files per report'); break; }
+    if(file.size > 52428800){ showToast(file.name+' exceeds 50 MB limit'); failed++; continue; }
+    try {
+      const saved = await evidenceUpload(file);
+      conditionEvidence.push(saved);
+      uploaded++;
+      // Show preview
+      const isVideo = file.type.startsWith('video/');
+      const thumb = document.createElement('div');
+      thumb.style.cssText = 'position:relative;width:72px;height:72px;border-radius:8px;overflow:hidden;border:1.5px solid var(--cream2);background:#000';
+      if(isVideo){
+        const url = URL.createObjectURL(file);
+        thumb.innerHTML = `<video src="${url}" style="width:100%;height:100%;object-fit:cover" muted playsinline></video><div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:22px">▶️</div>`;
+      } else {
+        const url = URL.createObjectURL(file);
+        thumb.innerHTML = `<img src="${url}" style="width:100%;height:100%;object-fit:cover">`;
+      }
+      preview.appendChild(thumb);
+    } catch(err) { showToast('Upload failed: '+err.message); failed++; }
+  }
+  list.textContent = `${conditionEvidence.length} file(s) ready · ${failed>0?failed+' failed':'all uploaded'}`;
+  input.value = ''; // reset so same file can be re-selected
+}
+
 async function loadConditionReports(){
   const box=$('cr-reports');if(!box||!S.token)return;box.innerHTML='<div class="sp-empty">Loading reports…</div>';
   try{const reports=await api('/api/condition-reports',{headers:{Authorization:'Bearer '+S.token}});box.innerHTML=reports.length?reports.map(r=>`<div class="section-box" style="margin-bottom:10px"><div style="font-weight:700;font-size:13px">${esc(r.report_type.replace('_',' '))} · ${esc(r.area)}</div><div style="font-size:12px;color:var(--muted);margin:4px 0">Received ${new Date(r.created_at).toLocaleString('en-IN')}</div><div style="font-size:12.5px;line-height:1.5">${esc(r.description)}</div>${r.evidence?.length?`<div style="margin-top:8px;font-size:12px">${r.evidence.map(x=>x.url?`<a href="${esc(x.url)}" target="_blank" rel="noopener">📎 ${esc(x.filename)}</a>`:esc(x.filename)).join(' · ')}</div>`:''}${r.submitted_by===S.user?.id?`<button class="btn-ghost" style="margin-top:10px;padding:7px 10px;font-size:11px" onclick="deleteConditionReport('${r.id}')">Delete my report</button>`:''}</div>`).join(''):'<div class="sp-empty">No condition reports saved yet.</div>';}catch(e){box.innerHTML='<div class="sp-empty">Could not load reports.</div>';}
@@ -2039,6 +2149,29 @@ function onAuthSuccess(user, token) {
   lsSave();
   $('authOv').classList.add('hidden');
   showPortal();
+}
+
+/* ── LOGOUT ── */
+async function doLogout() {
+  if (!confirm('Log out of Nivasa?')) return;
+  try {
+    await sb.auth.signOut();
+  } catch(e) { /* ignore */ }
+  // Clear all local state
+  S.token = null; S.user = null; S.role = null;
+  S.llListings = []; S.llEnquiries = [];
+  S.enquiries = []; S.recent = [];
+  lsSave();
+  // Hide portals, show auth overlay with fade
+  $('tenant-nav').classList.add('hidden');
+  $('landlord-nav').classList.add('hidden');
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  const authOv = $('authOv');
+  authOv.style.opacity = '0';
+  authOv.classList.remove('hidden');
+  setTimeout(() => { authOv.style.transition = 'opacity .35s'; authOv.style.opacity = '1'; }, 10);
+  setTimeout(() => { authOv.style.transition = ''; }, 400);
+  showToast('Logged out successfully');
 }
 
 /* ── LOGIN (email + password) ── */

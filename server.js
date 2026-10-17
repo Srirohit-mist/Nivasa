@@ -299,10 +299,34 @@ app.post('/api/enquiry', async (req, res) => {
     if (!listingId || !name || !phone) return res.status(400).json({ error: 'Missing fields.' });
     const { data, error } = await supa.from('enquiries').insert({
       listing_id: +listingId, name, phone, message: message||'',
-      tenant_id: tenantId||null, status: 'New',
+      tenant_id: tenantId||null, status: 'pending',
     }).select().single();
     if (error) throw error;
     res.json({ success: true, id: data.id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* PATCH /api/enquiry/:id/status — landlord accepts or rejects an enquiry */
+app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => {
+  try {
+    const { status } = req.body || {};
+    if (!['accepted','rejected','pending'].includes(status))
+      return res.status(400).json({ error: 'status must be accepted, rejected, or pending' });
+
+    // Verify the enquiry belongs to a listing owned by this landlord
+    const { data: enq, error: enqErr } = await supa
+      .from('enquiries').select('id, listing_id').eq('id', req.params.id).single();
+    if (enqErr || !enq) return res.status(404).json({ error: 'Enquiry not found' });
+
+    const { data: listing } = await supa
+      .from('listings').select('owner_id').eq('id', enq.listing_id).single();
+    if (!listing || listing.owner_id !== req.user.id)
+      return res.status(403).json({ error: 'Not your listing' });
+
+    const { error } = await supa.from('enquiries')
+      .update({ status }).eq('id', req.params.id);
+    if (error) throw error;
+    res.json({ success: true, status });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
