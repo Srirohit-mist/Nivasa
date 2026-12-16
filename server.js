@@ -13,11 +13,28 @@ app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'mobile.
 /* ═══════════════════════════════════════
    SUPABASE — Admin client (service role)
 ═══════════════════════════════════════ */
-const supa = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE,
-  { auth: { autoRefreshToken: false, persistSession: false } }
-);
+let _supa = null;
+function getSupabaseConfig() {
+  const url = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return { url, serviceKey };
+}
+function getSupa() {
+  if (_supa) return _supa;
+  const { url, serviceKey } = getSupabaseConfig();
+  if (!url || !serviceKey) {
+    throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE environment variable.');
+  }
+  _supa = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+  return _supa;
+}
+const supa = new Proxy({}, {
+  get(_target, prop) {
+    const client = getSupa();
+    const val = client[prop];
+    return typeof val === 'function' ? val.bind(client) : val;
+  },
+});
 
 /* Storage buckets — created once on startup */
 async function ensureStorage() {
@@ -55,7 +72,11 @@ function ensureStorageOnce() {
 }
 
 app.get('/api/health', (_req, res) => {
-  res.json({ ok: true, service: 'nivasa' });
+  const { url, serviceKey } = getSupabaseConfig();
+  const missing = [];
+  if (!url) missing.push('SUPABASE_URL');
+  if (!serviceKey) missing.push('SUPABASE_SERVICE_ROLE');
+  res.json({ ok: true, service: 'nivasa', supabaseConfigured: missing.length === 0, missing });
 });
 
 /* ═══════════════════════════════════════
