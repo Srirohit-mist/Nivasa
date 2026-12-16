@@ -43,6 +43,21 @@ async function ensureStorage() {
   }
 }
 
+let storageInitPromise = null;
+function ensureStorageOnce() {
+  if (!storageInitPromise) {
+    storageInitPromise = ensureStorage().catch(err => {
+      storageInitPromise = null;
+      console.warn('Storage note:', err.message);
+    });
+  }
+  return storageInitPromise;
+}
+
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, service: 'nivasa' });
+});
+
 /* ═══════════════════════════════════════
    AUTH MIDDLEWARE — verify Supabase JWT
 ═══════════════════════════════════════ */
@@ -439,21 +454,61 @@ app.put('/api/tenant/split', auth, requireTenant, async (req, res) => {
 });
 
 /* ═══════════════════════════════════════
-   PRIVATE CONDITION EVIDENCE
+   PRIVATE CONDITION EVIDENCE & UPLOAD HELPERS
 ═══════════════════════════════════════ */
+const UPLOAD_MIMES = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
+  webp: 'image/webp', gif: 'image/gif', pdf: 'application/pdf',
+};
+const EVIDENCE_MIMES = { ...UPLOAD_MIMES, mp4: 'video/mp4' };
+
+function validateUploadMeta(filename, bytes, maxBytes, allowVideo = false) {
+  if (!filename || typeof filename !== 'string') throw new Error('Missing filename.');
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  const mime = (allowVideo ? EVIDENCE_MIMES : UPLOAD_MIMES)[ext];
+  if (!mime) {
+    throw new Error(allowVideo
+      ? 'Only JPG, PNG, WebP, GIF, MP4 and PDF files are supported.'
+      : 'Only JPG, PNG, WebP, GIF and PDF files are supported.');
+  }
+  if (bytes != null) {
+    const size = Number(bytes);
+    if (!Number.isFinite(size) || size <= 0 || size > maxBytes) {
+      throw new Error(`Files must be no larger than ${Math.floor(maxBytes / 1048576)} MB.`);
+    }
+  }
+  return { ext, mime, safeName: filename.replace(/[^a-zA-Z0-9._-]/g, '_') };
+}
+
 function decodeUpload(file, filename, maxBytes) {
   if (!file || !filename) throw new Error('Missing file or filename.');
   const base64 = file.replace(/^data:[^;]+;base64,/, '');
   const buffer = Buffer.from(base64, 'base64');
-  if (!buffer.length || buffer.length > maxBytes) throw new Error(`Files must be no larger than ${Math.floor(maxBytes / 1048576)} MB.`);
-  const ext = (filename.split('.').pop() || '').toLowerCase();
-  const mime = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', mp4:'video/mp4', pdf:'application/pdf' }[ext];
-  if (!mime) throw new Error('Only JPG, PNG, WebP, GIF, MP4 and PDF files are supported.');
-  return { buffer, ext, mime, safeName: filename.replace(/[^a-zA-Z0-9._-]/g, '_') };
+  const { ext, mime, safeName } = validateUploadMeta(filename, buffer.length, maxBytes, true);
+  return { buffer, ext, mime, safeName };
 }
+
+app.post('/api/evidence/upload-url', auth, async (req, res) => {
+  try {
+    await ensureStorageOnce();
+    const { ext, mime, safeName } = validateUploadMeta(req.body?.filename, req.body?.bytes, 26214400, true);
+    const storagePath = `evidence/${req.user.id}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
+    const { data, error } = await supa.storage.from('nivasa-evidence').createSignedUploadUrl(storagePath);
+    if (error) throw error;
+    res.status(201).json({
+      bucket: 'nivasa-evidence',
+      path: storagePath,
+      token: data.token,
+      signedUrl: data.signedUrl,
+      mime,
+      filename: safeName,
+    });
+  } catch (e) { res.status(400).json({ error: e.message }); }
+});
 
 app.post('/api/evidence/upload', auth, async (req, res) => {
   try {
+    await ensureStorageOnce();
     const { buffer, ext, mime, safeName } = decodeUpload(req.body?.file, req.body?.filename, 26214400);
     const storagePath = `evidence/${req.user.id}/${Date.now()}_${crypto.randomUUID()}.${ext}`;
     const { error } = await supa.storage.from('nivasa-evidence').upload(storagePath, buffer, { contentType: mime, upsert: false });
@@ -542,16 +597,39 @@ app.post('/api/agreements', auth, async (req, res) => {
 /* ═══════════════════════════════════════
    PHOTO UPLOAD → Supabase Storage
 ═══════════════════════════════════════ */
+app.post('/api/upload/sign', auth, async (req, res) => {
+  try {
+    await ensureStorageOnce();
+    const { mime, safeName } = validateUploadMeta(req.body?.filename, req.body?.bytes, 10485760, false);
+    const safeFolder = String(req.body?.folder || 'misc').replace(/[^a-zA-Z0-9_-]/g, '') || 'misc';
+    const storagePath = `${safeFolder}/${req.user.id}/${Date.now()}_${safeName}`;
+    const { data, error } = await supa.storage.from('nivasa-media').createSignedUploadUrl(storagePath);
+    if (error) throw error;
+    const { data: { publicUrl } } = supa.storage.from('nivasa-media').getPublicUrl(storagePath);
+    res.status(201).json({
+      bucket: 'nivasa-media',
+      path: storagePath,
+      token: data.token,
+      signedUrl: data.signedUrl,
+      url: publicUrl,
+      mime,
+      filename: safeName,
+    });
+  } catch (e) {
+    res.status(400).json({ error: e.message });
+  }
+});
+
 app.post('/api/upload', auth, async (req, res) => {
   try {
+    await ensureStorageOnce();
     const { file, filename, folder } = req.body || {};
     if (!file || !filename) return res.status(400).json({ error: 'Missing file or filename' });
     const base64 = file.replace(/^data:[^;]+;base64,/, '');
     const buffer = Buffer.from(base64, 'base64');
-    const ext = (filename.split('.').pop() || 'jpg').toLowerCase();
-    const mime = { jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp', gif:'image/gif', pdf:'application/pdf' }[ext] || 'image/jpeg';
-    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-    const storagePath = `${folder||'misc'}/${req.user.id}/${Date.now()}_${safeName}`;
+    const { mime, safeName } = validateUploadMeta(filename, buffer.length, 10485760, false);
+    const safeFolder = String(folder || 'misc').replace(/[^a-zA-Z0-9_-]/g, '') || 'misc';
+    const storagePath = `${safeFolder}/${req.user.id}/${Date.now()}_${safeName}`;
     const { error: upErr } = await supa.storage.from('nivasa-media').upload(storagePath, buffer, { contentType: mime, upsert: false });
     if (upErr) throw upErr;
     const { data: { publicUrl } } = supa.storage.from('nivasa-media').getPublicUrl(storagePath);
@@ -563,7 +641,11 @@ app.post('/api/upload', auth, async (req, res) => {
 
 const PORT = process.env.PORT || 3000;
 async function start() {
-  await ensureStorage();
+  await ensureStorageOnce();
   app.listen(PORT, () => console.log(`\n🏠 Nivasa + Supabase running at http://localhost:${PORT}\n`));
 }
-start();
+if (!process.env.VERCEL && require.main === module) {
+  start();
+}
+
+module.exports = app;

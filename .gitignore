@@ -1,4 +1,4 @@
-﻿# ── Secrets — NEVER commit these ──────────────────────────
+# ── Secrets — NEVER commit these ──────────────────────────
 .env
 .env.local
 .env.production
@@ -27,6 +27,7 @@ ios/
 dist/
 .capacitor/
 
-# ── Logs ───────────────────────────────────────────────────
+# ── Logs & Vercel ──────────────────────────────────────────
 *.log
 logs/
+.vercel/
