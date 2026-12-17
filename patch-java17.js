@@ -6,6 +6,7 @@ const files = [
   'android/capacitor-cordova-android-plugins/build.gradle',
   'node_modules/@capacitor/android/capacitor/build.gradle',
   'node_modules/@capacitor/app/android/build.gradle',
+  'node_modules/@capacitor/browser/android/build.gradle',
 ];
 
 files.forEach(f => {

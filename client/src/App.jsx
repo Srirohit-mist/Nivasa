@@ -5,6 +5,7 @@ import { App as CapApp } from '@capacitor/app';
 import { AppProvider, useApp } from './state/AppContext.jsx';
 import { runBackHandler } from './lib/backStack.js';
 import AuthScreen from './components/AuthScreen.jsx';
+import GoogleFinish from './components/GoogleFinish.jsx';
 import { CompareBar, LandlordNav, TenantNav } from './components/Nav.jsx';
 import { Toast } from './components/ui.jsx';
 import Discover from './pages/Discover.jsx';
@@ -31,7 +32,7 @@ function BootSplash() {
 }
 
 function Shell() {
-  const { user, authLoading, showToast } = useApp();
+  const { user, authLoading, needsProfile, showToast } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const locRef = useRef(location);
@@ -82,7 +83,7 @@ function Shell() {
   if (!user) {
     return (
       <>
-        <AuthScreen />
+        {needsProfile ? <GoogleFinish /> : <AuthScreen />}
         <Toast />
       </>
     );

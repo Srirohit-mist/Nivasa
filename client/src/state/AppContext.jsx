@@ -1,7 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Capacitor } from '@capacitor/core';
+import { Browser } from '@capacitor/browser';
+import { App as CapApp } from '@capacitor/app';
 import { API_BASE, api, setTokenGetter } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
+
+const OAUTH_WEB_PATH = '/auth/google';
+const OAUTH_NATIVE_REDIRECT = 'com.althon.nivasa://auth-callback';
+
+function parseOAuthRedirect(url) {
+  const out = {};
+  try {
+    const u = new URL(url);
+    const params = new URLSearchParams(u.hash && u.hash.length > 1 ? u.hash.slice(1) : u.search);
+    ['access_token', 'refresh_token', 'error', 'error_description', 'code'].forEach((k) => {
+      const v = params.get(k);
+      if (v) out[k] = v;
+    });
+  } catch { /* ignore */ }
+  return out;
+}
 
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
@@ -49,6 +68,7 @@ async function fetchProfile(token) {
 function postLoginPath(role) {
   let here = '/';
   try { here = window.location.pathname || '/'; } catch { /* ignore */ }
+  if (here === OAUTH_WEB_PATH) here = '/';
   if (role === 'landlord') {
     return here.startsWith('/landlord') || here === '/condition' ? here : '/landlord';
   }
@@ -62,6 +82,8 @@ export function AppProvider({ children }) {
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [needsProfile, setNeedsProfile] = useState(false);
+  const [pendingProfile, setPendingProfile] = useState(null);
 
   const [known, setKnown] = useState(() => new Map());
   const [saved, setSaved] = useState(() => new Set(loadLS('niv_saved', [])));
@@ -135,6 +157,8 @@ export function AppProvider({ children }) {
     setLlListings([]);
     setLlEnquiries([]);
     setLlLoading(true);
+    setNeedsProfile(false);
+    setPendingProfile(null);
     setPicked(new Set());
     pickedRef.current = new Set();
     setSaved(new Set());
@@ -151,22 +175,49 @@ export function AppProvider({ children }) {
     });
   }, []);
 
+  /* Turn a Supabase session into an app session. A Google sign-in for a new
+     user has no profile yet, so we keep the token and ask for role + phone. */
+  const settleSession = useCallback(async (session) => {
+    if (!session?.access_token) return null;
+    const tok = session.access_token;
+    if (userRef.current?.id && userRef.current.id === session.user?.id) {
+      tokenRef.current = tok;
+      setToken(tok);
+      return userRef.current;
+    }
+    const profile = await fetchProfile(tok);
+    if (userRef.current?.id && userRef.current.id === session.user?.id) {
+      tokenRef.current = tok;
+      setToken(tok);
+      return userRef.current;
+    }
+    if (profile?.role) {
+      tokenRef.current = tok;
+      userRef.current = profile;
+      roleRef.current = profile.role;
+      setToken(tok);
+      setUser(profile);
+      setNeedsProfile(false);
+      setPendingProfile(null);
+      return profile;
+    }
+    const meta = session.user?.user_metadata || {};
+    const email = session.user?.email || '';
+    const name = String(meta.full_name || meta.name || meta.display_name || email.split('@')[0] || '').trim();
+    tokenRef.current = tok;
+    setToken(tok);
+    setPendingProfile({ name, email });
+    setNeedsProfile(true);
+    return null;
+  }, []);
+
   /* ── Boot: restore the Supabase session ── */
   useEffect(() => {
     let active = true;
     (async () => {
       try {
         const { data: { session } } = await sb.auth.getSession();
-        if (session) {
-          const profile = await fetchProfile(session.access_token);
-          if (profile?.role && active) {
-            tokenRef.current = session.access_token;
-            userRef.current = profile;
-            roleRef.current = profile.role;
-            setToken(session.access_token);
-            setUser(profile);
-          }
-        }
+        if (session && active) await settleSession(session);
       } catch { /* ignore */ }
       if (active) setAuthLoading(false);
     })();
@@ -176,11 +227,102 @@ export function AppProvider({ children }) {
         tokenRef.current = session.access_token;
         setToken(session.access_token);
       }
+      if (event === 'SIGNED_IN' && session) {
+        settleSession(session);
+      }
       if (event === 'SIGNED_OUT') {
-        if (userRef.current) clearSession();
+        if (userRef.current || tokenRef.current) clearSession();
       }
     });
     return () => { active = false; sub?.subscription?.unsubscribe?.(); };
+  }, [clearSession, settleSession]);
+
+  /* Android: Google sign-in returns to the app through a deep link.
+     Read the tokens from the link and create the Supabase session. */
+  useEffect(() => {
+    if (!Capacitor.isNativePlatform()) return undefined;
+    let handle = null;
+    let cancelled = false;
+    const onUrl = async (url) => {
+      if (!url || !url.startsWith(OAUTH_NATIVE_REDIRECT)) return;
+      try { await Browser.close(); } catch { /* ignore */ }
+      const p = parseOAuthRedirect(url);
+      if (p.error) {
+        showToast('Google sign-in failed: ' + (p.error_description || p.error));
+        return;
+      }
+      if (!p.access_token || !p.refresh_token) {
+        showToast('Google sign-in did not return a session. Try again.');
+        return;
+      }
+      const { data, error } = await sb.auth.setSession({ access_token: p.access_token, refresh_token: p.refresh_token });
+      if (error) {
+        showToast('Google sign-in failed: ' + error.message);
+        return;
+      }
+      if (data?.session) await settleSession(data.session);
+    };
+    const sub = CapApp.addListener('appUrlOpen', (ev) => { onUrl(ev?.url); });
+    sub.then((h) => { if (cancelled) h.remove(); else handle = h; });
+    CapApp.getLaunchUrl().then((res) => { if (res?.url) onUrl(res.url); }).catch(() => {});
+    return () => { cancelled = true; if (handle) handle.remove(); };
+  }, [settleSession, showToast]);
+
+  const signInWithGoogle = useCallback(async () => {
+    const isNative = Capacitor.isNativePlatform();
+    const redirectTo = isNative ? OAUTH_NATIVE_REDIRECT : (window.location.origin + OAUTH_WEB_PATH);
+    const { data, error } = await sb.auth.signInWithOAuth({
+      provider: 'google',
+      options: {
+        redirectTo,
+        skipBrowserRedirect: isNative,
+        queryParams: { prompt: 'select_account' },
+      },
+    });
+    if (error) throw new Error(error.message);
+    if (isNative) {
+      if (!data?.url) throw new Error('Could not start Google sign-in.');
+      await Browser.open({ url: data.url });
+    }
+  }, []);
+
+  const completeGoogleProfile = useCallback(async ({ name, phone, role }) => {
+    const tok = tokenRef.current;
+    if (!tok) throw new Error('Your Google session expired. Try signing in again.');
+    const cleanName = String(name || '').trim();
+    if (cleanName.length < 2) throw new Error('Name must be at least 2 characters.');
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) throw new Error('Enter a valid 10-digit Indian mobile number.');
+    if (!['tenant', 'landlord'].includes(role)) throw new Error('Choose Tenant or Landlord.');
+    let res;
+    try {
+      res = await fetch(API_BASE + '/api/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+        body: JSON.stringify({ name: cleanName, phone: cleanPhone, role, termsAccepted: true, privacyAccepted: true }),
+      });
+    } catch {
+      throw new Error('Network error while saving your profile. Try again.');
+    }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || 'Could not save your profile.');
+    }
+    const { user: profile } = await res.json();
+    tokenRef.current = tok;
+    userRef.current = profile;
+    roleRef.current = profile.role;
+    setToken(tok);
+    setUser(profile);
+    setNeedsProfile(false);
+    setPendingProfile(null);
+    setAuthLoading(false);
+    navigate(postLoginPath(profile.role), { replace: true });
+  }, [navigate]);
+
+  const cancelGoogleProfile = useCallback(async () => {
+    try { await sb.auth.signOut(); } catch { /* ignore */ }
+    clearSession();
   }, [clearSession]);
 
   const login = useCallback(async (email, password) => {
@@ -197,6 +339,8 @@ export function AppProvider({ children }) {
     roleRef.current = profile.role;
     setToken(tok);
     setUser(profile);
+    setNeedsProfile(false);
+    setPendingProfile(null);
     setAuthLoading(false);
     navigate(postLoginPath(profile.role), { replace: true });
   }, [navigate]);
@@ -226,6 +370,8 @@ export function AppProvider({ children }) {
     roleRef.current = profile.role;
     setToken(tok);
     setUser(profile);
+    setNeedsProfile(false);
+    setPendingProfile(null);
     setAuthLoading(false);
     navigate(postLoginPath(profile.role), { replace: true });
   }, [navigate]);
@@ -464,6 +610,7 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     user, token, authLoading, login, register, logout,
+    needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries,
@@ -473,7 +620,9 @@ export function AppProvider({ children }) {
     lastEvent, toast, showToast,
     API_BASE,
   }), [
-    user, token, authLoading, login, register, logout, known, remember, ensureListing,
+    user, token, authLoading, login, register, logout,
+    needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
+    known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries, llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked, prefs, setPref,
