@@ -1,0 +1,484 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { API_BASE, api, setTokenGetter } from '../lib/api.js';
+import { sb } from '../lib/supabase.js';
+
+export const AppCtx = createContext(null);
+export const useApp = () => useContext(AppCtx);
+
+export const EMPTY_FILTERS = { q: '', maxRent: '', bhk: '', type: '', furn: '', noBrok: false };
+
+export function filterCount(f) {
+  return [f?.maxRent, f?.bhk, f?.type, f?.furn, f?.noBrok].filter(Boolean).length;
+}
+
+const loadLS = (key, fallback) => {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch { return fallback; }
+};
+const saveLS = (key, val) => { try { localStorage.setItem(key, JSON.stringify(val)); } catch { /* ignore */ } };
+
+function buildQuery(f) {
+  const p = new URLSearchParams();
+  if (f.q && f.q.trim()) p.set('q', f.q.trim());
+  if (f.maxRent) p.set('maxRent', f.maxRent);
+  if (f.bhk) p.set('bhk', f.bhk);
+  if (f.type) p.set('type', f.type);
+  if (f.furn) p.set('furnishing', f.furn);
+  if (f.noBrok) p.set('noBrokerage', '1');
+  return p.toString();
+}
+
+const listingSig = (list) => JSON.stringify(list.map((l) => [
+  l.id, l.rent, l.title, l.locality, l.description, l.rating, l.photoUrls, l.amenities,
+  l.flags?.length, l.dealGuard?.monthly?.estimatedTotal, l.deposit, l.brokerage, l.maintenance,
+  l.parking, l.utilitiesEst, l.commuteMins, l.ownerName, l.ownerPhone, l.verification, l.tags,
+]));
+
+async function fetchProfile(token) {
+  try {
+    const r = await fetch(API_BASE + '/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+    if (!r.ok) return null;
+    const { user } = await r.json();
+    return user || null;
+  } catch { return null; }
+}
+
+function postLoginPath(role) {
+  let here = '/';
+  try { here = window.location.pathname || '/'; } catch { /* ignore */ }
+  if (role === 'landlord') {
+    return here.startsWith('/landlord') || here === '/condition' ? here : '/landlord';
+  }
+  if (here.startsWith('/landlord')) return '/discover';
+  return here && here !== '/' ? here : '/discover';
+}
+
+export function AppProvider({ children }) {
+  const navigate = useNavigate();
+
+  const [user, setUser] = useState(null);
+  const [token, setToken] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  const [known, setKnown] = useState(() => new Map());
+  const [saved, setSaved] = useState(() => new Set(loadLS('niv_saved', [])));
+  const [recent, setRecent] = useState(() => loadLS('niv_recent', []).slice(0, 10));
+  const [picked, setPicked] = useState(() => new Set());
+  const [prefs, setPrefsState] = useState(() => ({ priceAlerts: true, newAlerts: false, ...loadLS('niv_prefs', {}) }));
+
+  const [listings, setListings] = useState([]);
+  const [listLoading, setListLoading] = useState(true);
+  const [applied, setApplied] = useState(EMPTY_FILTERS);
+  const [stats, setStats] = useState({ totalListings: 0, localities: 0, noBrokerage: 0, avgRent: 0, verified: 0 });
+
+  const [enquiries, setEnquiries] = useState([]);
+  const [llListings, setLlListings] = useState([]);
+  const [llEnquiries, setLlEnquiries] = useState([]);
+  const [llLoading, setLlLoading] = useState(true);
+
+  const [lastEvent, setLastEvent] = useState(null);
+  const [toast, setToast] = useState('');
+
+  const tokenRef = useRef(null);
+  const userRef = useRef(null);
+  const roleRef = useRef(null);
+  const knownRef = useRef(known);
+  const savedRef = useRef(saved);
+  const pickedRef = useRef(picked);
+  const appliedRef = useRef(applied);
+  const listSigRef = useRef('');
+  const statsSigRef = useRef('');
+  const enqSigRef = useRef('');
+  const llSigRef = useRef({ l: '', e: '' });
+  const toastTimer = useRef(null);
+
+  useEffect(() => {
+    setTokenGetter(() => tokenRef.current);
+    return () => setTokenGetter(null);
+  }, []);
+
+  const showToast = useCallback((msg) => {
+    setToast(String(msg));
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(''), 2800);
+  }, []);
+
+  const remember = useCallback((items) => {
+    const arr = Array.isArray(items) ? items : [items];
+    const next = new Map(knownRef.current);
+    let changed = false;
+    for (const l of arr) {
+      if (!l || l.id == null) continue;
+      next.set(l.id, { ...(next.get(l.id) || {}), ...l });
+      changed = true;
+    }
+    if (!changed) return;
+    knownRef.current = next;
+    setKnown(next);
+  }, []);
+
+  const clearSession = useCallback(() => {
+    tokenRef.current = null;
+    userRef.current = null;
+    roleRef.current = null;
+    setToken(null);
+    setUser(null);
+    setListings([]);
+    setListLoading(true);
+    setApplied(EMPTY_FILTERS);
+    appliedRef.current = EMPTY_FILTERS;
+    setStats({ totalListings: 0, localities: 0, noBrokerage: 0, avgRent: 0, verified: 0 });
+    setEnquiries([]);
+    setLlListings([]);
+    setLlEnquiries([]);
+    setLlLoading(true);
+    setPicked(new Set());
+    pickedRef.current = new Set();
+    setSaved(new Set());
+    savedRef.current = new Set();
+    setRecent([]);
+    knownRef.current = new Map();
+    setKnown(new Map());
+    listSigRef.current = '';
+    statsSigRef.current = '';
+    enqSigRef.current = '';
+    llSigRef.current = { l: '', e: '' };
+    ['niv_saved', 'niv_recent', 'niv_enq', 'niv_split', 'niv_token', 'niv_user'].forEach((k) => {
+      try { localStorage.removeItem(k); } catch { /* ignore */ }
+    });
+  }, []);
+
+  /* ── Boot: restore the Supabase session ── */
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          const profile = await fetchProfile(session.access_token);
+          if (profile?.role && active) {
+            tokenRef.current = session.access_token;
+            userRef.current = profile;
+            roleRef.current = profile.role;
+            setToken(session.access_token);
+            setUser(profile);
+          }
+        }
+      } catch { /* ignore */ }
+      if (active) setAuthLoading(false);
+    })();
+
+    const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'TOKEN_REFRESHED' && session) {
+        tokenRef.current = session.access_token;
+        setToken(session.access_token);
+      }
+      if (event === 'SIGNED_OUT') {
+        if (userRef.current) clearSession();
+      }
+    });
+    return () => { active = false; sub?.subscription?.unsubscribe?.(); };
+  }, [clearSession]);
+
+  const login = useCallback(async (email, password) => {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) throw new Error(error.message);
+    const tok = data.session.access_token;
+    const profile = await fetchProfile(tok);
+    if (!profile?.role) {
+      try { await sb.auth.signOut(); } catch { /* ignore */ }
+      throw new Error('Account found, but no profile. Please register first.');
+    }
+    tokenRef.current = tok;
+    userRef.current = profile;
+    roleRef.current = profile.role;
+    setToken(tok);
+    setUser(profile);
+    setAuthLoading(false);
+    navigate(postLoginPath(profile.role), { replace: true });
+  }, [navigate]);
+
+  const register = useCallback(async ({ name, email, phone, password, role }) => {
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+    if (error) throw new Error(error.message);
+    if (!data.session) throw new Error('Check your email to confirm your account, then log in.');
+    const tok = data.session.access_token;
+    let res;
+    try {
+      res = await fetch(API_BASE + '/api/profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tok },
+        body: JSON.stringify({ name, phone, role, termsAccepted: true, privacyAccepted: true }),
+      });
+    } catch {
+      throw new Error('Network error while creating your profile. Try again.');
+    }
+    if (!res.ok) {
+      const j = await res.json().catch(() => ({}));
+      throw new Error(j.error || 'Profile save failed');
+    }
+    const { user: profile } = await res.json();
+    tokenRef.current = tok;
+    userRef.current = profile;
+    roleRef.current = profile.role;
+    setToken(tok);
+    setUser(profile);
+    setAuthLoading(false);
+    navigate(postLoginPath(profile.role), { replace: true });
+  }, [navigate]);
+
+  const logout = useCallback(async () => {
+    try { await sb.auth.signOut(); } catch { /* ignore */ }
+    clearSession();
+    showToast('Logged out successfully');
+    navigate('/', { replace: true });
+  }, [clearSession, navigate, showToast]);
+
+  /* ── Listings, stats, enquiries, landlord data ── */
+  const refreshListings = useCallback(async (silent = false, override = null) => {
+    const f = override || appliedRef.current;
+    const qs = buildQuery(f);
+    if (!silent) setListLoading(true);
+    try {
+      const list = await api('/api/listings' + (qs ? '?' + qs : ''));
+      const sig = listingSig(list);
+      if (sig !== listSigRef.current) {
+        listSigRef.current = sig;
+        remember(list);
+        setListings(list);
+      }
+    } catch (e) {
+      if (!silent) showToast('Failed to load listings. ' + e.message);
+    } finally {
+      if (!silent) setListLoading(false);
+    }
+  }, [remember, showToast]);
+
+  const refreshStats = useCallback(async () => {
+    try {
+      const s = await api('/api/stats');
+      const sig = JSON.stringify(s);
+      if (sig !== statsSigRef.current) {
+        statsSigRef.current = sig;
+        setStats((prev) => ({ ...prev, ...s }));
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const refreshMyEnquiries = useCallback(async () => {
+    if (!tokenRef.current || roleRef.current !== 'tenant') return;
+    try {
+      const rows = await api('/api/tenant/enquiries');
+      const mapped = (rows || []).map((r) => ({
+        id: r.id,
+        listingId: r.listingId,
+        propTitle: r.listingTitle || 'Property',
+        propLocality: r.listingLocality || '',
+        date: new Date(r.sentAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        name: r.name,
+        phone: r.phone,
+        status: r.status,
+      }));
+      const sig = JSON.stringify(mapped);
+      if (sig !== enqSigRef.current) {
+        enqSigRef.current = sig;
+        setEnquiries(mapped);
+      }
+    } catch { /* ignore */ }
+  }, []);
+
+  const refreshLL = useCallback(async (silent = true) => {
+    if (!tokenRef.current || roleRef.current !== 'landlord') return;
+    if (!silent) setLlLoading(true);
+    try {
+      const [r1, r2] = await Promise.allSettled([
+        api('/api/landlord/listings'),
+        api('/api/landlord/enquiries'),
+      ]);
+      if (r1.status === 'fulfilled') {
+        const sig = JSON.stringify(r1.value);
+        if (sig !== llSigRef.current.l) {
+          llSigRef.current.l = sig;
+          remember(r1.value);
+          setLlListings(r1.value);
+        }
+      } else if (!silent) {
+        showToast('Could not load your listings.');
+      }
+      if (r2.status === 'fulfilled') {
+        const sig = JSON.stringify(r2.value);
+        if (sig !== llSigRef.current.e) {
+          llSigRef.current.e = sig;
+          setLlEnquiries(r2.value);
+        }
+      }
+    } finally {
+      if (!silent) setLlLoading(false);
+    }
+  }, [remember, showToast]);
+
+  const patchLLEnquiry = useCallback((id, status) => {
+    setLlEnquiries((prev) => prev.map((e) => (e.id === id ? { ...e, status } : e)));
+  }, []);
+
+  const applyFilters = useCallback((next) => {
+    const merged = { ...EMPTY_FILTERS, ...next };
+    appliedRef.current = merged;
+    setApplied(merged);
+    refreshListings(false, merged);
+  }, [refreshListings]);
+
+  const applyTenantSearch = useCallback((q) => {
+    const merged = { ...appliedRef.current, q };
+    appliedRef.current = merged;
+    setApplied(merged);
+    refreshListings(false, merged);
+  }, [refreshListings]);
+
+  const ensureListing = useCallback(async (id) => {
+    const num = Number(id);
+    const existing = knownRef.current.get(num);
+    if (existing && existing.flags) return existing;
+    try {
+      const l = await api('/api/listings/' + num);
+      if (l && l.id != null) remember([l]);
+      return l;
+    } catch {
+      return existing || null;
+    }
+  }, [remember]);
+
+  /* Load the signed-in user's data once. */
+  useEffect(() => {
+    if (!user?.id) return;
+    if (user.role === 'landlord') refreshLL(false);
+    else {
+      refreshListings(false);
+      refreshStats();
+      refreshMyEnquiries();
+    }
+  }, [user?.id]);
+
+  /* Instant realtime sync through Supabase Realtime Broadcast.
+     No database schema change is needed. A 60s safety poll + focus refresh
+     cover reconnects when the socket is asleep. */
+  useEffect(() => {
+    if (!user?.id) return;
+    let timer = null;
+    const pending = new Set();
+
+    const refreshAll = () => {
+      if (userRef.current?.role === 'landlord') refreshLL(true);
+      else {
+        refreshListings(true);
+        refreshStats();
+        refreshMyEnquiries();
+      }
+    };
+    const flush = () => {
+      timer = null;
+      const kinds = new Set(pending);
+      pending.clear();
+      if (kinds.has('listing')) {
+        if (userRef.current?.role === 'landlord') refreshLL(true);
+        else { refreshListings(true); refreshStats(); }
+      }
+      if (kinds.has('enquiry')) {
+        if (userRef.current?.role === 'landlord') refreshLL(true);
+        else refreshMyEnquiries();
+      }
+    };
+
+    const channel = sb.channel('nivasa-live');
+    channel.on('broadcast', { event: 'change' }, (msg) => {
+      const payload = msg?.payload;
+      if (!payload) return;
+      if (payload.kind === 'split') {
+        setLastEvent({ ...payload, _t: Date.now() });
+        return;
+      }
+      if (payload.kind === 'listing' || payload.kind === 'enquiry') {
+        pending.add(payload.kind);
+        if (!timer) timer = setTimeout(flush, 120);
+      }
+    });
+    channel.subscribe();
+
+    const wake = () => { if (document.visibilityState === 'visible') refreshAll(); };
+    const poll = setInterval(wake, 60000);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    window.addEventListener('online', wake);
+    return () => {
+      if (timer) clearTimeout(timer);
+      clearInterval(poll);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+      window.removeEventListener('online', wake);
+      sb.removeChannel(channel);
+    };
+  }, [user?.id, refreshLL, refreshListings, refreshStats, refreshMyEnquiries]);
+
+  /* ── Saved / recent / compare ── */
+  const addRecent = useCallback((id) => {
+    setRecent((prev) => {
+      const next = [id, ...prev.filter((x) => x !== id)].slice(0, 10);
+      saveLS('niv_recent', next);
+      return next;
+    });
+  }, []);
+
+  const toggleSaved = useCallback((id) => {
+    const next = new Set(savedRef.current);
+    if (next.has(id)) { next.delete(id); showToast('Removed from saved'); }
+    else { next.add(id); showToast('❤️ Saved!'); }
+    savedRef.current = next;
+    setSaved(next);
+    saveLS('niv_saved', [...next]);
+  }, [showToast]);
+
+  const togglePicked = useCallback((id) => {
+    const next = new Set(pickedRef.current);
+    if (next.has(id)) {
+      next.delete(id);
+      showToast('Removed from compare');
+    } else {
+      if (next.size >= 4) { showToast('Max 4 homes'); return; }
+      next.add(id);
+      showToast('⚖️ Added to compare');
+    }
+    pickedRef.current = next;
+    setPicked(next);
+  }, [showToast]);
+
+  const setPref = useCallback((key, val) => {
+    setPrefsState((prev) => {
+      const next = { ...prev, [key]: val };
+      saveLS('niv_prefs', next);
+      return next;
+    });
+  }, []);
+
+  const value = useMemo(() => ({
+    user, token, authLoading, login, register, logout,
+    known, remember, ensureListing,
+    listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
+    enquiries, refreshMyEnquiries,
+    llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
+    saved, recent, picked, addRecent, toggleSaved, togglePicked,
+    prefs, setPref,
+    lastEvent, toast, showToast,
+    API_BASE,
+  }), [
+    user, token, authLoading, login, register, logout, known, remember, ensureListing,
+    listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
+    enquiries, refreshMyEnquiries, llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
+    saved, recent, picked, addRecent, toggleSaved, togglePicked, prefs, setPref,
+    lastEvent, toast, showToast,
+  ]);
+
+  return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
+}

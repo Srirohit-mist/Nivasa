@@ -4,13 +4,29 @@
   "description": "Nivasa: AI-assisted rental discovery and cost transparency platform",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "build": "node scripts/build.mjs",
+    "dev:server": "node server.js",
+    "cap:sync": "npm run build && npx cap sync android"
+  },
+  "engines": {
+    "node": "22.x"
   },
   "dependencies": {
-    "@capacitor/camera": "^8.2.6",
+    "@capacitor/android": "^8.5.3",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.5.3",
     "@capacitor/core": "^8.5.3",
     "@supabase/supabase-js": "^2.118.0",
+    "compression": "^1.8.2",
     "dotenv": "^18.0.8",
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "leaflet": "^1.9.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

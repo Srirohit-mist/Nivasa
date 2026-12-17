@@ -1,0 +1,388 @@
+﻿================================================================
+NIVASA — AI-ASSISTED RENTAL PLATFORM
+Complete Project Overview for Presentation
+================================================================
+
+-----------------------------------------------------------------
+SLIDE 1: TITLE SLIDE
+-----------------------------------------------------------------
+Project Name   : Nivasa
+Tagline        : "A Smarter Way to Find Home"
+Subtitle       : AI-powered rental discovery platform for Hyderabad
+Target Market  : Tenants looking to rent & Landlords listing properties
+Built By       : Althon
+
+
+-----------------------------------------------------------------
+SLIDE 2: THE PROBLEM
+-----------------------------------------------------------------
+PROBLEMS WITH CURRENT RENTAL MARKET:
+  - No transparency in total rental costs (hidden maintenance, brokerage, utilities)
+  - Tenants spend weeks searching across unverified platforms
+  - Landlords have no digital way to manage listings, enquiries, and rent records
+  - No identity verification — fraud is common
+  - No AI assistance to match tenants to the right property
+  - Manual, paper-based agreements and condition reports
+  - Rent splitting for flatmates is done manually on WhatsApp
+
+KEY PAIN POINTS:
+  - "What is the actual cost of this flat?" — tenants never know upfront
+  - "How do I reach interested tenants fast?" — landlords have no dashboard
+  - Brokerage fees eat into budgets (typically 1-2 months rent)
+
+
+-----------------------------------------------------------------
+SLIDE 3: THE SOLUTION — WHAT IS NIVASA?
+-----------------------------------------------------------------
+Nivasa is a ROLE-BASED rental platform with:
+
+FOR TENANTS:
+  - Browse verified listings in Hyderabad with full cost breakdown
+  - AI-powered Match engine — input budget, BHK, amenities → ranked results
+  - Side-by-side property comparison tool
+  - Interactive map view of all listings with real-time data
+  - Rent Splitter — split bills fairly among flatmates
+  - Digital DigiLocker verification before enquiry
+  - Agreement drafts generated automatically
+  - Send enquiry directly to landlord (call + WhatsApp integration)
+
+FOR LANDLORDS:
+  - Add and manage property listings with photos
+  - Real-time dashboard: Active listings, Enquiries count, Total rent/month
+  - View all tenant enquiries with contact details
+  - Condition report builder with photo evidence
+  - Rent records and payment tracking
+  - Direct call/WhatsApp tenant contact buttons
+
+WHAT MAKES IT DIFFERENT:
+  - Zero brokerage model
+  - Full cost transparency (rent + maintenance + utilities + commute estimate)
+  - Real-time data — both phones see same live data simultaneously
+  - AI match scoring with reasons and trade-offs shown
+  - DigiLocker identity verification integration
+
+
+-----------------------------------------------------------------
+SLIDE 4: KEY FEATURES
+-----------------------------------------------------------------
+
+TENANT FEATURES:
+  1. Property Discovery  — Search & browse listings with photo gallery
+  2. AI Match Engine     — Weighted scoring by affordability, commute, amenities
+  3. Property Compare    — Compare 2+ properties side by side
+  4. Map View            — See all listings on an interactive Hyderabad map
+  5. Enquiry System      — Validated form with name + phone required
+  6. Rent Splitter       — Divide rent + bills among flatmates
+  7. Agreement Drafts    — Auto-generate rental agreement text
+  8. DigiLocker KYC      — Identity verification before enquiry
+
+LANDLORD FEATURES:
+  1. Add Listing         — Full form with BHK, rent, amenities, photos
+  2. Live Dashboard      — Stats cards: active listings, enquiries, total rent
+  3. Enquiry Inbox       — All tenant messages with call/WhatsApp buttons
+  4. Rent Records        — Track payment history per tenant
+  5. Condition Reports   — Photo + description evidence builder
+  6. My Listings         — View and delete own listings
+
+SECURITY:
+  - Email/password authentication via Supabase Auth
+  - Role-based access: tenants cannot see landlord tools and vice versa
+  - All data is user-specific — no cross-contamination
+  - Terms & Privacy consent required at registration
+
+
+-----------------------------------------------------------------
+SLIDE 5: TECH STACK
+-----------------------------------------------------------------
+
+FRONTEND:
+  - HTML5, CSS3, JavaScript (Vanilla — no framework)
+  - Mobile-first responsive design
+  - Google Fonts: Fraunces (display) + Inter (body)
+  - Leaflet.js for maps
+  - Supabase JS SDK for auth
+
+BACKEND:
+  - Node.js v24 (runtime)
+  - Express.js v4 (REST API framework)
+  - Supabase JS Admin SDK (server-side database operations)
+  - dotenv (environment variable management)
+
+DATABASE:
+  - Supabase (managed PostgreSQL)
+  - Tables: profiles, listings, enquiries, condition_reports, rent_records
+  - Supabase Auth: JWT-based authentication
+  - Supabase Storage: listing photos + evidence files
+
+MOBILE (APK):
+  - Capacitor 8 (web-to-native Android wrapper)
+  - Gradle 8.14 (Android build system)
+  - OpenJDK 17 (build-time Java)
+  - Android SDK API 36 (Android 16 target)
+  - Output: app-debug.apk (~4 MB)
+
+HOSTING & DEVOPS:
+  - GitHub: Source control (github.com/Srirohit-mist/Nivasa)
+  - Railway: Cloud server hosting (auto-deploys on git push)
+  - Supabase: Managed cloud database + storage
+
+
+-----------------------------------------------------------------
+SLIDE 6: SYSTEM ARCHITECTURE
+-----------------------------------------------------------------
+
+  [Android Phone — Nivasa APK]
+         |
+         | HTTPS
+         v
+  [Railway Cloud Server]          [Supabase Cloud]
+  ┌────────────────────┐          ┌──────────────────────┐
+  │  Node.js +         │◄────────►│  PostgreSQL Database  │
+  │  Express.js        │          │  Authentication       │
+  │  (server.js)       │          │  File Storage         │
+  │                    │          └──────────────────────┘
+  │  Serves:           │
+  │  public/mobile.html│
+  └────────────────────┘
+
+DATA FLOW:
+  1. User opens APK → loads https://nivasa-production-b1eb.up.railway.app
+  2. Login → Supabase Auth issues JWT token
+  3. Frontend makes API calls to /api/* endpoints
+  4. Server validates JWT, queries Supabase DB, returns data
+  5. UI renders live data — same across all devices simultaneously
+
+REAL-TIME SYNC:
+  - Landlord posts listing on Phone 1
+  - Tenant searches on Phone 2
+  - Both see same Supabase database → changes appear immediately
+
+
+-----------------------------------------------------------------
+SLIDE 7: USER ROLES & FLOWS
+-----------------------------------------------------------------
+
+TENANT FLOW:
+  Register (email + phone + password)
+         ↓
+  DigiLocker identity verification
+         ↓
+  Browse listings → Filter by area/BHK/budget
+         ↓
+  AI Match → get ranked list with scores + reasons
+         ↓
+  View property detail → gallery, cost breakdown, map
+         ↓
+  Send enquiry (name + phone validated, message optional)
+         ↓
+  Landlord receives enquiry → contacts tenant
+
+LANDLORD FLOW:
+  Register (email + phone + password)
+         ↓
+  Dashboard → see stats (listings, enquiries, rent)
+         ↓
+  Add listing → fill property details + upload photos
+         ↓
+  DigiLocker verification → listing published
+         ↓
+  View enquiries → call or WhatsApp tenants directly
+         ↓
+  Track rent records + generate condition reports
+
+
+-----------------------------------------------------------------
+SLIDE 8: LIVE DEPLOYMENT
+-----------------------------------------------------------------
+
+LIVE APP URL:
+  https://nivasa-production-b1eb.up.railway.app
+
+GITHUB REPOSITORY:
+  https://github.com/Srirohit-mist/Nivasa
+
+APK FILE:
+  Nivasa.apk (4 MB) — installable on any Android phone
+  Location: android/app/build/outputs/apk/debug/app-debug.apk
+
+INFRASTRUCTURE:
+  - Backend: Railway (Node.js, US East region)
+  - Database: Supabase (PostgreSQL, hosted on AWS)
+  - Storage: Supabase S3-compatible buckets
+  - CDN: Railway edge
+
+COST TO RUN (current):
+  - Railway: Free tier (500 hours/month)
+  - Supabase: Free tier (500MB DB, 1GB storage)
+  - Total: ₹0/month for current scale
+
+
+-----------------------------------------------------------------
+SLIDE 9: DATABASE SCHEMA
+-----------------------------------------------------------------
+
+TABLE: profiles
+  - id (UUID, linked to Supabase Auth)
+  - name (text)
+  - phone (text)
+  - role (text: 'tenant' or 'landlord')
+  - terms_accepted_at (timestamp)
+  - created_at (timestamp)
+
+TABLE: listings
+  - id (bigserial)
+  - owner_id (UUID → profiles)
+  - title, locality, address, type (text)
+  - bhk (integer)
+  - rent, maintenance, parking, deposit (integer, INR)
+  - brokerage, one_time_fees, utilities_est (integer)
+  - commute_mins (integer)
+  - amenities (text array)
+  - photo_count (integer)
+  - created_at (timestamp)
+
+TABLE: enquiries
+  - id, listing_id (→ listings), tenant_id (→ profiles)
+  - name, phone, message
+  - sent_at (timestamp)
+
+TABLE: condition_reports
+  - id, listing_id, landlord_id
+  - notes, photo_urls (text array)
+  - created_at
+
+TABLE: rent_records
+  - id, listing_id, tenant_name, amount
+  - paid_on, notes
+
+
+-----------------------------------------------------------------
+SLIDE 10: AI FEATURES
+-----------------------------------------------------------------
+
+AI MATCH ENGINE:
+  Algorithm: Weighted scoring across 3 dimensions
+  
+  INPUTS (from tenant):
+    - Budget (max rent in ₹)
+    - BHK preference (1/2/3/4+)
+    - Property type (Apartment/Villa/PG/Studio)
+    - Must-have amenities (parking, gym, lift, etc.)
+    - Priority weights:
+        * Affordability (how close to budget)
+        * Commute (proximity to office/college)
+        * Amenities (matching must-haves)
+  
+  OUTPUTS:
+    - Ranked list of eligible properties with:
+        * Score out of 100
+        * Score bar visualization
+        * "Why this property" reasons
+        * Trade-off warnings
+        * Properties that don't meet minimum requirements
+  
+  BACKEND:
+    - /api/recommend endpoint
+    - Server-side scoring algorithm in server.js
+    - Filters by budget, BHK, type first
+    - Then scores remaining by weighted formula
+    - Returns eligible + ineligible split
+
+AGREEMENT DRAFT GENERATOR:
+  - Pulls listing details + tenant enquiry info
+  - Generates a structured rental agreement draft
+  - Includes: parties, property address, rent, deposit, terms
+  - /api/agreement endpoint
+
+
+-----------------------------------------------------------------
+SLIDE 11: SECURITY & VERIFICATION
+-----------------------------------------------------------------
+
+AUTHENTICATION:
+  - Supabase Auth (email + password)
+  - JWT tokens — expire after 1 hour, auto-refreshed
+  - Server validates every request via auth middleware
+  - Role stored in profiles table — enforced server-side
+
+REGISTRATION VALIDATION:
+  - Name: minimum 2 characters
+  - Email: valid format required
+  - Phone: 10-digit Indian mobile (starts with 6-9)
+  - Password: min 8 chars, uppercase, lowercase, number, special char
+  - Terms & Privacy consent: checkbox required
+
+DIGILOCKER INTEGRATION:
+  - Simulated flow (demo mode)
+  - In production: connects to India's DigiLocker API
+  - Tenant must verify identity before sending enquiry
+  - Landlord must verify before publishing listing
+
+ROLE ISOLATION:
+  - Tenants see: listings, map, match, compare, rent splitter
+  - Landlords see: dashboard, add listing, enquiries, rent records
+  - Zero overlap — role checked at every API endpoint
+
+
+-----------------------------------------------------------------
+SLIDE 12: FUTURE ROADMAP
+-----------------------------------------------------------------
+
+PHASE 2 — PLANNED:
+  - Push notifications (new enquiry, price drop alerts)
+  - In-app chat between tenant and landlord
+  - Real DigiLocker API integration (production KYC)
+  - UPI rent payment integration
+  - Maintenance request system
+  - Tenant rating/review for landlords
+  - Lease renewal reminders
+  - Multi-city support (Bangalore, Mumbai, Chennai)
+
+PHASE 3 — VISION:
+  - ML-based rent prediction ("Is this rent fair?")
+  - Neighbourhood safety scores
+  - School/hospital/metro proximity scoring
+  - Virtual property tours (360° photos)
+  - Legal document e-signing via Aadhaar eSign
+
+
+-----------------------------------------------------------------
+SLIDE 13: DEVELOPMENT JOURNEY
+-----------------------------------------------------------------
+
+TIMELINE:
+  - Concept & Design         : Day 1
+  - Database Schema          : Day 1
+  - Backend API (server.js)  : Day 1-2
+  - Frontend UI (mobile.html): Day 2-3
+  - Role-based auth          : Day 3
+  - AI Match Engine          : Day 3
+  - Landlord Dashboard       : Day 3-4
+  - APK Build (Capacitor)    : Day 4
+  - Railway Deployment       : Day 4
+  - GitHub Push              : Day 4
+
+TOTAL: Built and deployed in 4 days
+
+CHALLENGES SOLVED:
+  - JS syntax error in template literals (WhatsApp URL generation)
+  - Capacitor Java version mismatch (Java 25 → Java 17)
+  - Gradle JVM Compressed Oops OOM crash (fixed with HeapBaseMinAddress)
+  - BOM encoding issue when patching build.gradle files
+  - Railway deployment crash (missing env variables)
+
+
+-----------------------------------------------------------------
+SLIDE 14: TEAM / CREDITS
+-----------------------------------------------------------------
+
+Project   : Nivasa
+Developer : Sri Rohit
+GitHub    : github.com/Srirohit-mist/Nivasa
+Live URL  : https://nivasa-production-b1eb.up.railway.app
+APK       : Available (4 MB, Android)
+
+
+================================================================
+END OF DOCUMENT
+================================================================

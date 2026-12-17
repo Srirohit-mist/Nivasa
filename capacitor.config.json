@@ -1,0 +1,10 @@
+{
+  "appId": "com.althon.nivasa",
+  "appName": "Nivasa",
+  "webDir": "public",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

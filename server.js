@@ -1,14 +1,36 @@
 require('dotenv').config();
 const express = require('express');
+const compression = require('compression');
 const path    = require('path');
 const crypto  = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
+app.disable('x-powered-by');
+app.use(compression());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
+  // The Android app bundles the React build and calls this API from its own origin.
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  if (req.method === 'OPTIONS') return res.status(204).end();
+  next();
+});
 app.use(express.json({ limit: '40mb' }));
-// The mobile experience is the product shell.
-app.use(express.static(path.join(__dirname, 'public'), { index: false }));
-app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'mobile.html')));
+// React build (client → public). Hashed assets are cached forever.
+app.use(express.static(path.join(__dirname, 'public'), {
+  index: false,
+  setHeaders: (res, filePath) => {
+    if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    }
+  },
+}));
+app.get('/mobile.html', (_req, res) => res.redirect(301, '/'));
 
 /* ═══════════════════════════════════════
    SUPABASE — Admin client (service role)
@@ -35,6 +57,42 @@ const supa = new Proxy({}, {
     return typeof val === 'function' ? val.bind(client) : val;
   },
 });
+
+/* ═══════════════════════════════════════
+   REALTIME PUSH — instant app ↔ web sync
+   All writes go through this server. After a write we broadcast a tiny
+   signal on a public Supabase Realtime channel; clients then re-fetch their
+   own authorised data. No row data is sent in the signal, and no database
+   RLS or publication changes are needed.
+═══════════════════════════════════════ */
+const LIVE_TOPIC = 'nivasa-live';
+let _broadcastWarned = false;
+async function broadcastChange(payload) {
+  const { url, serviceKey } = getSupabaseConfig();
+  if (!url || !serviceKey) return;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1200);
+    const r = await fetch(`${url}/realtime/v1/api/broadcast`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: serviceKey, Authorization: 'Bearer ' + serviceKey },
+      body: JSON.stringify({
+        messages: [{ topic: LIVE_TOPIC, event: 'change', payload: { ...payload, at: Date.now() }, private: false }],
+      }),
+      signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    if (!r.ok && !_broadcastWarned) {
+      _broadcastWarned = true;
+      console.warn('Realtime broadcast note:', r.status);
+    }
+  } catch (e) {
+    if (!_broadcastWarned) {
+      _broadcastWarned = true;
+      console.warn('Realtime broadcast note:', e.message);
+    }
+  }
+}
 
 /* Storage buckets — created once on startup */
 async function ensureStorage() {
@@ -76,7 +134,15 @@ app.get('/api/health', (_req, res) => {
   const missing = [];
   if (!url) missing.push('SUPABASE_URL');
   if (!serviceKey) missing.push('SUPABASE_SERVICE_ROLE');
-  res.json({ ok: true, service: 'nivasa', supabaseConfigured: missing.length === 0, missing });
+  res.json({ ok: true, service: 'nivasa', supabaseConfigured: missing.length === 0, missing, realtime: 'broadcast' });
+});
+
+// Public browser config (anon key is designed to be public; RLS protects data).
+app.get('/api/config', (_req, res) => {
+  res.json({
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    supabaseAnon: process.env.SUPABASE_ANON || '',
+  });
 });
 
 /* ═══════════════════════════════════════
@@ -178,7 +244,7 @@ function enquiryFromDb(r) {
     name: r.name,
     phone: r.phone,
     message: r.message || '',
-    status: r.status,
+    status: (!r.status || r.status === 'New') ? 'pending' : r.status,
     sentAt: r.sent_at,
   };
 }
@@ -286,6 +352,7 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
       price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
     }).select().single();
     if (error) throw error;
+    await broadcastChange({ kind: 'listing', action: 'created', id: data.id });
     const all = await fetchAll();
     res.status(201).json(enrich(fromDb(data), all));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -294,8 +361,11 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
 // DELETE /api/listings/:id
 app.delete('/api/listings/:id', auth, requireLandlord, async (req, res) => {
   try {
-    const { error } = await supa.from('listings').delete().eq('id', +req.params.id).eq('owner_id', req.user.id);
+    const { data: deleted, error } = await supa.from('listings').delete()
+      .eq('id', +req.params.id).eq('owner_id', req.user.id).select('id');
     if (error) throw error;
+    if (!deleted || !deleted.length) return res.status(404).json({ error: 'Listing not found.' });
+    await broadcastChange({ kind: 'listing', action: 'deleted', id: +req.params.id });
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -329,16 +399,44 @@ app.get('/api/landlord/enquiries', auth, requireLandlord, async (req, res) => {
 /* ═══════════════════════════════════════
    ENQUIRY
 ═══════════════════════════════════════ */
-app.post('/api/enquiry', async (req, res) => {
+app.post('/api/enquiry', auth, async (req, res) => {
   try {
-    const { listingId, name, phone, message, tenantId } = req.body || {};
-    if (!listingId || !name || !phone) return res.status(400).json({ error: 'Missing fields.' });
+    const { listingId, name, phone, message } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanPhone = String(phone || '').trim();
+    if (!listingId || cleanName.length < 2 || !cleanPhone) return res.status(400).json({ error: 'Missing fields.' });
+    if (!/^\+?\d{10,15}$/.test(cleanPhone.replace(/[\s-]/g, ''))) return res.status(400).json({ error: 'Enter a valid phone number.' });
+    const { data: listing, error: listingError } = await supa.from('listings').select('id').eq('id', +listingId).maybeSingle();
+    if (listingError) throw listingError;
+    if (!listing) return res.status(404).json({ error: 'Listing not found.' });
     const { data, error } = await supa.from('enquiries').insert({
-      listing_id: +listingId, name, phone, message: message||'',
-      tenant_id: tenantId||null, status: 'pending',
+      listing_id: +listingId, name: cleanName.slice(0, 120), phone: cleanPhone.slice(0, 20),
+      message: String(message || '').trim().slice(0, 2000),
+      tenant_id: req.user.id, status: 'pending',
     }).select().single();
     if (error) throw error;
+    await broadcastChange({ kind: 'enquiry', action: 'created', id: data.id, listingId: +listingId });
     res.json({ success: true, id: data.id });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/tenant/enquiries — enquiries sent by the logged-in tenant (synced across app & web)
+app.get('/api/tenant/enquiries', auth, requireTenant, async (req, res) => {
+  try {
+    const { data, error } = await supa.from('enquiries').select('*')
+      .eq('tenant_id', req.user.id).order('sent_at', { ascending: false });
+    if (error) throw error;
+    const rows = data || [];
+    const ids = [...new Set(rows.map(r => r.listing_id).filter(Boolean))];
+    const byId = new Map();
+    if (ids.length) {
+      const { data: listings } = await supa.from('listings').select('id, title, locality').in('id', ids);
+      (listings || []).forEach(l => byId.set(l.id, l));
+    }
+    res.json(rows.map(r => {
+      const l = byId.get(r.listing_id);
+      return { ...enquiryFromDb(r), listingTitle: l ? l.title : 'Property', listingLocality: l ? l.locality : '' };
+    }));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -362,6 +460,7 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
     const { error } = await supa.from('enquiries')
       .update({ status }).eq('id', req.params.id);
     if (error) throw error;
+    await broadcastChange({ kind: 'enquiry', action: 'status', id: enq.id, listingId: enq.listing_id });
     res.json({ success: true, status });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -470,6 +569,7 @@ app.put('/api/tenant/split', auth, requireTenant, async (req, res) => {
       owner_id: req.user.id, split_data: split, updated_at: new Date().toISOString(),
     }, { onConflict: 'owner_id' });
     if (error) throw error;
+    await broadcastChange({ kind: 'split', userId: req.user.id });
     res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -658,6 +758,22 @@ app.post('/api/upload', auth, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+/* Unknown API routes return JSON; every other GET path serves the React app. */
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+app.get('*', (_req, res, next) => {
+  res.sendFile(path.join(__dirname, 'public', 'index.html'), (err) => {
+    if (err) next(err);
+  });
+});
+app.use((_req, res) => res.status(404).json({ error: 'Not found' }));
+
+/* Explicit JSON error handler (recommended for Vercel Functions) */
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  console.error(err);
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 const PORT = process.env.PORT || 3000;

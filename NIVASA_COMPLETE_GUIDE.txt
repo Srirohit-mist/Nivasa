@@ -1,0 +1,517 @@
+﻿================================================================
+NIVASA — COMPLETE IMPLEMENTATION, TECH STACK & DEPLOYMENT GUIDE
+================================================================
+Project   : Nivasa — AI-Assisted Rental Platform
+Developer : Sri Rohit (Althon)
+GitHub    : https://github.com/Srirohit-mist/Nivasa
+Live URL  : https://nivasa-production-b1eb.up.railway.app
+APK       : Nivasa.apk (Desktop) — 4 MB, Android
+
+
+================================================================
+SECTION 1: COMPLETE TECH STACK
+================================================================
+
+------------------------------------------------------------
+1.1 FRONTEND
+------------------------------------------------------------
+Language         : HTML5, CSS3, Vanilla JavaScript (ES2022)
+Architecture     : Single Page Application (SPA)
+File             : public/mobile.html (single file, ~5000 lines)
+Design Style     : Mobile-first, glassmorphism, dark hero sections
+Fonts            : Google Fonts — Fraunces (headings) + Inter (body)
+Maps             : Leaflet.js (OpenStreetMap tiles)
+Auth Client      : Supabase JS SDK v2 (@supabase/supabase-js)
+Icons            : Unicode emoji (no icon library needed)
+Animations       : CSS transitions + keyframes (no library)
+No frameworks    : No React, Vue, Angular — pure vanilla for speed
+
+------------------------------------------------------------
+1.2 BACKEND
+------------------------------------------------------------
+Runtime          : Node.js v24.11.1
+Framework        : Express.js v4.19.2
+Auth Middleware  : Custom JWT validator using Supabase Admin SDK
+Role Guards      : requireTenant(), requireLandlord() middleware
+File             : server.js (546 lines → 580+ with new endpoints)
+Port             : 3000 (local) / auto-assigned (Railway)
+Static Files     : Express serves public/ folder
+
+------------------------------------------------------------
+1.3 DATABASE
+------------------------------------------------------------
+Provider         : Supabase (managed PostgreSQL on AWS)
+ORM              : None — raw Supabase JS SDK queries
+Auth System      : Supabase Auth (email + password, JWT tokens)
+Storage          : Supabase Storage (S3-compatible buckets)
+
+Tables:
+  profiles         - id (UUID), name, phone, role, terms_accepted_at
+  listings         - id, owner_id, title, locality, type, bhk, rent,
+                     maintenance, parking, deposit, brokerage,
+                     amenities[], photo_count, created_at
+  enquiries        - id, listing_id, tenant_id, name, phone, message,
+                     status (pending/accepted/rejected), sent_at
+  condition_reports- id, listing_id, submitted_by, report_type,
+                     area, description, evidence[], consent, created_at
+  rent_records     - id, listing_id, tenant_name, amount, paid_on, notes
+
+Storage Buckets:
+  nivasa-media     - Public bucket for listing photos (10MB limit)
+  nivasa-evidence  - Private bucket for condition report files
+
+------------------------------------------------------------
+1.4 MOBILE APK
+------------------------------------------------------------
+Wrapper          : Capacitor 8.5.3 (web-to-native Android)
+Build System     : Gradle 8.14.3
+Java Version     : OpenJDK 17.0.20 (Microsoft build)
+Android SDK      : API 36 (Android 16)
+Build Tools      : 35.0.0
+Min SDK          : API 22 (Android 5.1+)
+Target SDK       : API 36
+App ID           : com.althon.nivasa
+Output           : app-debug.apk (~4 MB)
+Server Mode      : Capacitor loads Railway URL (no local bundling)
+
+------------------------------------------------------------
+1.5 HOSTING & DEVOPS
+------------------------------------------------------------
+Source Control   : GitHub (https://github.com/Srirohit-mist/Nivasa)
+Backend Hosting  : Railway (auto-deploy from GitHub on every push)
+Database Hosting : Supabase cloud (PostgreSQL, US East)
+Storage Hosting  : Supabase Storage (S3-compatible, AWS)
+CI/CD            : Railway webhook — push to main → auto redeploy
+Region           : US East (Railway), AWS (Supabase)
+
+
+================================================================
+SECTION 2: ALL FEATURES IMPLEMENTED
+================================================================
+
+------------------------------------------------------------
+2.1 AUTHENTICATION SYSTEM
+------------------------------------------------------------
+- Email + password registration and login
+- Role selection at registration: Tenant or Landlord
+- Field validation:
+    Name     : min 2 characters
+    Email    : valid format
+    Phone    : 10-digit Indian mobile (starts 6-9)
+    Password : min 8 chars, uppercase, lowercase, number, special char
+- Terms & Privacy consent checkbox required
+- JWT token stored in localStorage
+- Auto-session restore on page reload (Supabase getSession)
+- Token refresh handled via onAuthStateChange
+- Logout: clears Supabase session + localStorage + state, fades to auth
+
+------------------------------------------------------------
+2.2 ROLE-BASED PORTALS
+------------------------------------------------------------
+TENANT PORTAL (6 tabs):
+  Home     - Property cards grid, hero stats, trending badges
+  Map      - Leaflet.js map with all listing pins
+  Match    - AI match engine with budget/BHK/type/amenity inputs
+  Compare  - Side-by-side 2-property comparison table
+  Tools    - Rent Splitter + Agreement Draft generator
+  Profile  - User info, DigiLocker KYC, Condition report, Log out
+
+LANDLORD PORTAL (5 nav items):
+  Dashboard   - Stats: active listings, enquiry count, total rent/mo
+  My Listings - Cards of own properties with delete button
+  Add Listing - Full property form with photo upload
+  Enquiries   - Inbox with Accept/Reject/Undo + Call/WhatsApp
+  Log out     - Prominent bottom nav button
+
+------------------------------------------------------------
+2.3 TENANT FEATURES
+------------------------------------------------------------
+Property Discovery:
+  - Search by locality (autocomplete from /api/localities)
+  - Filter by: BHK, type, max rent, furnishing, amenities
+  - Sort by: newest, rent low-high, rent high-low
+  - Property cards show: photo, BHK, rent, locality, amenities badges
+  - Full cost breakdown sheet: rent + maintenance + parking +
+    deposit + brokerage + one-time fees + utilities estimate
+  - Photo gallery viewer in listing detail sheet
+  - Commute time estimate shown per listing
+
+AI Match Engine:
+  - Inputs: max budget, BHK, type, amenities checkboxes, priority weights
+    (affordability / commute / amenities sliders)
+  - Algorithm: server-side weighted scoring via /api/recommend
+  - Output: ranked list with score bar, "why this property" reasons,
+    trade-off warnings, eligible vs ineligible split
+  - Score out of 100 based on weighted formula
+
+Map View:
+  - Leaflet.js with OpenStreetMap tiles
+  - All listings shown as circle markers
+  - Click marker → listing detail popup
+  - Geocoding: locality → lat/lng lookup
+
+Property Compare:
+  - Select up to 2 properties from dropdowns
+  - Side-by-side table: BHK, rent, deposit, amenities, type
+
+Rent Splitter:
+  - Input total rent + number of flatmates
+  - Custom split (equal or percentage-based)
+  - Per-person share calculated and displayed
+
+Agreement Draft Generator:
+  - Form: landlord details, tenant details, property address,
+    rent, deposit, start/end date, notice period, due date
+  - Generates formatted rental agreement text
+  - Save draft to server via /api/agreements endpoint
+  - Legal disclaimer checkbox required
+
+Enquiry System:
+  - Name (min 2 chars) + Phone (10-digit) required — inline validation
+  - Optional message field
+  - Cannot submit empty or invalid enquiry
+  - Sends to /api/enquiry endpoint
+
+DigiLocker KYC:
+  - Simulated verification flow
+  - Required before enquiry or listing
+
+------------------------------------------------------------
+2.4 LANDLORD FEATURES
+------------------------------------------------------------
+Add Listing Form:
+  - Property title, locality, full address, type, BHK, furnishing
+  - Carpet area, floor, total floors, facing, age
+  - Rent, maintenance, parking, deposit, brokerage, one-time fees
+  - Commute estimate (mins)
+  - Amenities checkboxes (20+ options)
+  - Owner name + phone (pre-filled from profile)
+  - Photo upload: camera capture or gallery picker
+    → uploads to Supabase Storage (nivasa-media bucket)
+    → stores public URLs in listing record
+
+Dashboard Stats:
+  - Active listings count
+  - Total enquiries count (with badge on nav)
+  - Total rent per month (sum of all listings)
+  - Recent enquiries feed (last 5, clickable)
+  - Alert cards for new activity
+
+Enquiry Management (NEW):
+  - View all tenant enquiries with date, phone, message
+  - Status badge per enquiry: Pending / Accepted / Rejected
+  - Accept button (green) → marks as accepted
+  - Reject button (red) → marks as rejected
+  - Undo button → resets to pending
+  - Call button → opens phone dialer
+  - WhatsApp button → opens WhatsApp with pre-filled message
+  - Backend validates landlord owns the listing before status change
+
+Rent Records:
+  - Add payment entries per listing
+  - Track tenant name, amount, date, notes
+  - View history grid
+
+Condition Reports:
+  - Select property from dropdown
+  - Report type: Move-in / Maintenance / Move-out
+  - Area/room field + description textarea
+  - Evidence upload (NEW):
+      📷 Take Photo/Video (native camera, sets capture=environment)
+      📁 Choose from Gallery (file picker, any image/video)
+      → Thumbnails previewed inline before submission
+      → Up to 10 files, max 50 MB each
+      → Uploaded to private Supabase Storage bucket
+  - Consent checkbox required
+  - View saved reports list with linked evidence files
+  - Delete own reports
+
+Navigation:
+  - Back → Home button on all sub-views (My Listings, Enquiries,
+    Add Listing, Condition Report)
+
+------------------------------------------------------------
+2.5 BUGS FIXED
+------------------------------------------------------------
+- doLogout() function was missing entirely → logout buttons did nothing
+- JS template literal syntax error in renderLLEnquiries (escaped quotes
+  inside backtick caused SyntaxError that blocked all JS from running)
+- Role selection cards not clickable (caused by JS syntax error above)
+- Google Sign-In button completely removed from auth flow
+- Enquiry form allowed empty/invalid submissions → added full validation
+
+------------------------------------------------------------
+2.6 API ENDPOINTS (server.js)
+------------------------------------------------------------
+POST   /api/register              Register new user (saves to profiles)
+POST   /api/login                 Login + return profile
+GET    /api/profile               Get own profile
+
+GET    /api/listings              Get all listings (tenant search)
+GET    /api/listings/:id          Get single listing
+POST   /api/listings              Add listing (landlord)
+DELETE /api/listings/:id          Delete own listing
+
+GET    /api/landlord/listings     Get landlord's own listings
+GET    /api/landlord/enquiries    Get enquiries for landlord's listings
+
+POST   /api/enquiry               Submit tenant enquiry
+PATCH  /api/enquiry/:id/status    Accept/reject enquiry (landlord only)
+
+POST   /api/evidence/upload       Upload file to Supabase Storage
+GET    /api/condition-reports     Get own condition reports
+POST   /api/condition-reports     Save new condition report
+DELETE /api/condition-reports/:id Delete own report
+
+POST   /api/recommend             AI match scoring
+POST   /api/agreements            Save agreement draft
+GET    /api/agreements            Get saved drafts
+
+GET    /api/localities            Autocomplete for search
+GET    /api/stats                 Platform-wide stats
+GET    /api/trending              Trending localities
+
+
+================================================================
+SECTION 3: HOW DEPLOYMENT WAS DONE (STEP BY STEP)
+================================================================
+
+------------------------------------------------------------
+3.1 LOCAL DEVELOPMENT SETUP
+------------------------------------------------------------
+1. Created project folder: w:\Althon\nivasa\
+2. Initialized npm:
+     npm init -y
+
+3. Installed dependencies:
+     npm install express @supabase/supabase-js dotenv
+
+4. Created .env file with Supabase credentials:
+     SUPABASE_URL=https://ufrmvkurirtkcainjens.supabase.co
+     SUPABASE_ANON=eyJ...
+     SUPABASE_SERVICE_ROLE=eyJ...
+     PORT=3000
+
+5. Built server.js (Express + Supabase)
+6. Built public/mobile.html (single-file SPA)
+7. Created schema.sql (run once in Supabase SQL editor)
+8. Started locally: node server.js
+9. Tested at http://localhost:3000
+
+------------------------------------------------------------
+3.2 SUPABASE DATABASE SETUP
+------------------------------------------------------------
+1. Created account at supabase.com
+2. Created new project: "Nivasa" (Hyderabad region)
+3. Went to SQL Editor → pasted schema.sql → Run
+4. Tables created: profiles, listings, enquiries,
+   condition_reports, rent_records
+5. Storage buckets created on server startup:
+   - nivasa-media (public)
+   - nivasa-evidence (private)
+6. Copied from Settings → API:
+   - Project URL
+   - anon key
+   - service_role key
+7. Pasted into .env file locally
+
+------------------------------------------------------------
+3.3 GITHUB PUSH
+------------------------------------------------------------
+1. Created .gitignore:
+   - .env (secrets)
+   - node_modules/
+   - android/
+   - *.log
+
+2. Created .env.example (safe template without real keys)
+
+3. Ran git commands:
+     git init
+     git add .
+     git commit -m "feat: Nivasa v1 — role-based rental platform"
+     git remote add origin https://github.com/Srirohit-mist/Nivasa.git
+     git branch -M main
+     git push -u origin main
+
+4. Repo live at: https://github.com/Srirohit-mist/Nivasa
+
+------------------------------------------------------------
+3.4 RAILWAY DEPLOYMENT
+------------------------------------------------------------
+1. Went to https://railway.app
+2. New Project → Deploy from GitHub → selected Nivasa repo
+3. Railway auto-detected "start": "node server.js" from package.json
+4. Went to Variables tab → added all 4 env variables:
+     SUPABASE_URL, SUPABASE_ANON, SUPABASE_SERVICE_ROLE, PORT=3000
+5. Service crashed without env vars → added them → redeployed
+6. Went to Settings → Domains → Generate Domain
+7. Got URL: https://nivasa-production-b1eb.up.railway.app
+8. App went Online ✅
+
+Auto-deploy: Every git push to main → Railway redeploys in ~30 seconds
+
+------------------------------------------------------------
+3.5 APK BUILD (Capacitor)
+------------------------------------------------------------
+Prerequisites installed:
+  - Node.js v24 (already installed)
+  - Java 17 (Microsoft OpenJDK 17): installed via winget
+      winget install --id Microsoft.OpenJDK.17 --source winget
+  - Android Studio (already installed, includes Android SDK API 36)
+
+Step-by-step build process:
+
+1. Installed Capacitor:
+     npm install @capacitor/cli @capacitor/core @capacitor/android
+
+2. Created capacitor.config.json:
+     {
+       "appId": "com.althon.nivasa",
+       "appName": "Nivasa",
+       "webDir": "public",
+       "server": {
+         "url": "https://nivasa-production-b1eb.up.railway.app"
+       }
+     }
+
+3. Added Android platform:
+     npx cap add android
+     npx cap sync android
+
+4. Set environment variables:
+     ANDROID_HOME = C:\Users\sri rohit\AppData\Local\Android\Sdk
+     JAVA_HOME    = C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot
+
+5. Configured android/gradle.properties:
+     org.gradle.jvmargs=-Xmx1024m -Xms256m -XX:HeapBaseMinAddress=512m -XX:+UseG1GC
+     org.gradle.java.home=C:\Program Files\Microsoft\jdk-17.0.20.101-hotspot
+     org.gradle.daemon=false
+
+6. Patched Capacitor build files (VERSION_21 → VERSION_17):
+     android/app/capacitor.build.gradle
+     android/capacitor-cordova-android-plugins/build.gradle
+     node_modules/@capacitor/android/capacitor/build.gradle
+
+   Note: npx cap sync regenerates capacitor.build.gradle with VERSION_21
+   every time. Run this after every sync:
+     node patch-java17.js
+
+7. Built APK:
+     cd android
+     .\gradlew.bat assembleDebug --no-daemon
+
+8. Output: android/app/build/outputs/apk/debug/app-debug.apk (4 MB)
+9. Copied to Desktop as Nivasa.apk
+
+Errors encountered and fixed:
+  - "Unsupported class file major version 69" → Android Studio JBR is
+    Java 25, too new for Gradle. Fixed by installing Java 17 and setting
+    JAVA_HOME + org.gradle.java.home.
+  - "Cannot find Java matching languageVersion=21" → @capacitor/camera
+    required Java 21. Fixed by removing the plugin (not needed since
+    app loads Railway URL).
+  - "BUG! Unexpected character '?'" → PowerShell wrote UTF-8 BOM when
+    saving patched files. Fixed using .NET WriteAllText with UTF8NoBOM.
+  - "Gradle daemon disappeared" → JVM OOM crash. Fixed by reducing
+    -Xmx from 2048m to 1024m and adding -XX:HeapBaseMinAddress=512m.
+  - "error: invalid source release: 21" → capacitor.build.gradle
+    regenerated by cap sync. Fixed by running patch-java17.js.
+
+------------------------------------------------------------
+3.6 FUTURE REBUILD WORKFLOW
+------------------------------------------------------------
+After making code changes:
+
+1. Test locally:
+     node server.js
+     (open http://localhost:3000)
+
+2. Push to GitHub + Railway auto-redeploys:
+     git add .
+     git commit -m "your message"
+     git push
+
+3. Rebuild APK (only if UI changed):
+     npx cap sync android
+     node patch-java17.js
+     cd android
+     .\gradlew.bat assembleDebug --no-daemon
+     (output: android/app/build/outputs/apk/debug/app-debug.apk)
+
+4. Install on phones:
+     Send Nivasa.apk via WhatsApp / USB / Google Drive
+     Phone: tap file → Install
+     Settings → Security → Allow unknown apps (first time only)
+
+
+================================================================
+SECTION 4: REAL-TIME SYNC EXPLAINED
+================================================================
+
+Both phones use the same live Supabase PostgreSQL database.
+
+When Landlord (Phone 1) posts a listing:
+  → POST /api/listings → Supabase inserts row → returns listing
+
+When Tenant (Phone 2) searches:
+  → GET /api/listings → Supabase reads same table → gets new listing
+
+There is NO delay — data is available instantly because:
+  - Both phones connect to the same Railway server
+  - Railway queries the same Supabase database
+  - No local caching that could show stale data
+  - Every search/load fetches fresh from the database
+
+This means:
+  ✅ Landlord posts listing → Tenant sees it on next search
+  ✅ Tenant sends enquiry → Landlord sees it on next inbox refresh
+  ✅ Landlord accepts enquiry → Status updates immediately
+
+
+================================================================
+SECTION 5: PROJECT FILE STRUCTURE
+================================================================
+
+w:\Althon\nivasa\
+  server.js              - Express backend (all API routes)
+  package.json           - npm config, dependencies, start script
+  schema.sql             - Run once in Supabase SQL editor
+  seed.js                - Optional: seed test data
+  setup-db.js            - Optional: create tables via script
+  patch-java17.js        - Run after npx cap sync before APK build
+  capacitor.config.json  - Points APK at Railway URL
+  .env                   - Local secrets (NEVER commit)
+  .env.example           - Safe template for new developers
+  .gitignore             - Excludes .env, node_modules, android/
+  NIVASA_PROJECT_OVERVIEW.txt  - PPT content
+
+  public/
+    mobile.html          - Entire frontend SPA
+
+  android/               - Capacitor Android project (git-ignored)
+    app/
+      build/outputs/apk/debug/
+        app-debug.apk    - The installable APK
+
+  node_modules/          - npm packages (git-ignored)
+
+
+================================================================
+SECTION 6: COST BREAKDOWN (CURRENT)
+================================================================
+
+Service      Plan          Cost
+-----------  -----------   -------
+Railway      Hobby (free)  /mo (500 hrs/month)
+Supabase     Free          /mo (500MB DB, 1GB storage)
+GitHub       Free          /mo (private repo)
+Leaflet.js   Open source   
+Google Fonts Open source   
+-----------  -----------   -------
+TOTAL                      ₹0/month
+
+
+================================================================
+END OF DOCUMENT
+================================================================
