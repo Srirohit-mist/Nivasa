@@ -5,7 +5,7 @@ export const stars = (r) => {
   return '★'.repeat(f) + '☆'.repeat(5 - f);
 };
 
-export const TI = { Apartment: '🏢', Villa: '🏡', PG: '🛏️' };
+export const TI = { Apartment: '🏢', Villa: '🏡', PG: '🛏️', Building: '🏙️' };
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_RE = /^[6-9]\d{9}$/;

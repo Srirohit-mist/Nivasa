@@ -20,7 +20,7 @@ function Slider({ label, value, onChange }) {
 }
 
 const BHK_OPTS = [{ value: '', label: 'Any' }, { value: 1, label: '1 BHK' }, { value: 2, label: '2 BHK' }, { value: 3, label: '3 BHK' }];
-const TYPE_OPTS = [{ value: 'Any', label: 'Any' }, { value: 'Apartment', label: '🏢 Apt' }, { value: 'Villa', label: '🏡 Villa' }, { value: 'PG', label: '🛏 PG' }];
+const TYPE_OPTS = [{ value: 'Any', label: 'Any' }, { value: 'Apartment', label: '🏢 Apt' }, { value: 'Villa', label: '🏡 Villa' }, { value: 'PG', label: '🛏 PG' }, { value: 'Building', label: '🏙️ Building' }];
 const AMEN_OPTS = [
   { value: 'WiFi', label: '📶 WiFi' }, { value: 'Gym', label: '🏋️ Gym' }, { value: 'Parking', label: '🚗 Parking' },
   { value: 'Lift', label: '🛗 Lift' }, { value: 'Meals', label: '🍱 Meals' }, { value: 'Pool', label: '🏊 Pool' },

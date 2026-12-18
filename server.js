@@ -274,6 +274,8 @@ function fromDb(r) {
   const nearbyPlaces = Array.isArray(np) ? np : (Array.isArray(meta.places) ? meta.places : []);
   const unitsTotal = Math.max(1, Number(meta.unitsTotal) || 1);
   const unitsBooked = Math.min(unitsTotal, Math.max(0, Number(meta.unitsBooked) || 0));
+  const unitNumber = String(meta.unitNumber || '').trim();
+  const unitLabels = Array.isArray(meta.unitLabels) ? meta.unitLabels : [];
   const deal = cleanDeal(meta.deal);
   return {
     id: r.id, title: r.title, locality: r.locality, address: r.address || r.locality,
@@ -293,6 +295,7 @@ function fromDb(r) {
     reviews: Array.isArray(r.reviews) ? r.reviews : [], nearbyPlaces,
     unitsTotal, unitsBooked, availableUnits: unitsTotal - unitsBooked,
     isBooked: unitsBooked >= unitsTotal,
+    unitNumber, unitLabels,
     deal,
     priceTrend: r.price_trend || [], tags: r.tags || [],
   };
@@ -453,6 +456,10 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
         places: [],
         unitsTotal: Math.max(1, Math.trunc(+b.unitsTotal) || 1),
         unitsBooked: Math.min(Math.max(1, Math.trunc(+b.unitsTotal) || 1), Math.max(0, Math.trunc(+b.unitsBooked) || 0)),
+        ...(b.unitNumber ? { unitNumber: String(b.unitNumber).trim().slice(0, 40) } : {}),
+        ...(Array.isArray(b.unitLabels) && b.unitLabels.length
+          ? { unitLabels: b.unitLabels.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 500) }
+          : {}),
         ...(cleanDeal(b.deal) ? { deal: cleanDeal(b.deal) } : {}),
       },
       price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
@@ -504,6 +511,10 @@ app.patch('/api/listings/:id', auth, requireLandlord, async (req, res) => {
       nearby_places: mergeListingMeta(row, {
         unitsTotal,
         unitsBooked,
+        ...(b.unitNumber !== undefined ? { unitNumber: String(b.unitNumber || '').trim().slice(0, 40) } : {}),
+        ...(b.unitLabels !== undefined
+          ? { unitLabels: Array.isArray(b.unitLabels) ? b.unitLabels.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 500) : [] }
+          : {}),
         ...(b.deal !== undefined ? { deal: cleanDeal(b.deal) } : {}),
       }),
     };

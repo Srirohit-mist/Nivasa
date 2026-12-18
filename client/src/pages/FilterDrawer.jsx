@@ -80,7 +80,7 @@ export default function FilterDrawer() {
         <div className="f-group">
           <div className="f-label">Type</div>
           <Chips
-            options={[{ value: '', label: 'Any' }, { value: 'Apartment', label: '🏢 Apt' }, { value: 'Villa', label: '🏡 Villa' }, { value: 'PG', label: '🛏 PG' }]}
+            options={[{ value: '', label: 'Any' }, { value: 'Apartment', label: '🏢 Apt' }, { value: 'Villa', label: '🏡 Villa' }, { value: 'PG', label: '🛏 PG' }, { value: 'Building', label: '🏙️ Building' }]}
             value={type} onChange={setType}
           />
         </div>

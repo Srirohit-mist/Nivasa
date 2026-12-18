@@ -461,7 +461,12 @@ export default function Discover({ splashBusy = false }) {
                 )}
               </div>
               <div className="lcard-body">
-                <div className="lcard-meta">{l.type} · {l.bhk} BHK · {l.furnishing}</div>
+                <div className="lcard-meta">
+                  {l.type}
+                  {l.unitNumber ? ` · ${l.unitNumber}` : ''}
+                  {` · ${l.bhk} BHK · ${l.furnishing}`}
+                  {l.type === 'Building' && l.unitsTotal > 1 ? ` · ${l.availableUnits ?? l.unitsTotal} flats free` : ''}
+                </div>
                 <div className="lcard-name">{l.title}</div>
                 <div className="lcard-loc">📍 {l.locality}</div>
                 <div className="lcard-specs">

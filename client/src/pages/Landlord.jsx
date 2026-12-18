@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { api, apij } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
@@ -319,6 +319,7 @@ export function LandlordListings() {
     setEditing({
       id: l.id,
       title: l.title || '',
+      unitNumber: l.unitNumber || '',
       rent: l.rent ?? '',
       unitsTotal: l.unitsTotal || 1,
       floor: l.floor ?? '',
@@ -337,6 +338,7 @@ export function LandlordListings() {
     try {
       await apij(`/api/listings/${editing.id}`, {
         title: editing.title,
+        unitNumber: editing.unitNumber,
         rent: +editing.rent || 0,
         unitsTotal: Math.max(1, Math.trunc(+editing.unitsTotal) || 1),
         floor: editing.floor === '' ? null : +editing.floor,
@@ -386,8 +388,11 @@ export function LandlordListings() {
               <div className="ll-listing-card" key={l.id}>
                 <div className="ll-listing-thumb">{TI[l.type] || '🏠'}<Photo src={l.photoUrls && l.photoUrls[0]} alt={l.title} /></div>
                 <div className="ll-listing-info">
-                  <div className="ll-listing-title">{l.title}</div>
-                  <div className="ll-listing-loc">📍 {l.locality} · {l.bhk} BHK · {l.furnishing}</div>
+                  <div className="ll-listing-title">
+                    {l.title}
+                    {l.unitNumber ? <span style={{ fontSize: 11.5, color: 'var(--sage)', fontWeight: 700, marginLeft: 6 }}>· {l.unitNumber}</span> : null}
+                  </div>
+                  <div className="ll-listing-loc">📍 {l.locality} · {l.type} · {l.bhk} BHK · {l.furnishing}</div>
                   <div className="ll-listing-price">{inr(l.rent)}/mo</div>
                   <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                     <span
@@ -440,6 +445,15 @@ export function LandlordListings() {
                       🎁 {l.deal ? 'Edit Deal' : 'Add Deal'}
                     </button>
                     <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => openEdit(l)}>✏️ Edit</button>
+                    {l.type !== 'Building' && (
+                      <button
+                        type="button"
+                        className="ll-btn-sm ll-btn-similar"
+                        onClick={() => navigate('/landlord/add', { state: { cloneFrom: l } })}
+                      >
+                        📑 Add Similar
+                      </button>
+                    )}
                     <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => navigate('/landlord/enquiries')}>📬 Enquiries</button>
                     <button type="button" className="ll-btn-sm ll-btn-del" onClick={() => removeListing(l)}>🗑 Delete</button>
                   </div>
@@ -457,7 +471,10 @@ export function LandlordListings() {
               <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 600, color: 'var(--forest)' }}>Edit listing</div>
               <button type="button" className="gallery-close" style={{ position: 'static' }} onClick={() => setEditing(null)}>✕</button>
             </div>
-            <div className="f-group"><div className="f-label">Title</div><input className="f-input" value={editing.title} onChange={(e) => setEditing((x) => ({ ...x, title: e.target.value }))} /></div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+              <div className="f-group"><div className="f-label">Title</div><input className="f-input" value={editing.title} onChange={(e) => setEditing((x) => ({ ...x, title: e.target.value }))} /></div>
+              <div className="f-group"><div className="f-label">Flat / House No.</div><input className="f-input" placeholder="e.g. Flat 302" value={editing.unitNumber} onChange={(e) => setEditing((x) => ({ ...x, unitNumber: e.target.value }))} /></div>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
               <div className="f-group"><div className="f-label">Rent (₹)</div><input className="f-input" type="number" value={editing.rent} onChange={(e) => setEditing((x) => ({ ...x, rent: e.target.value }))} /></div>
               <div className="f-group"><div className="f-label">Total homes</div><input className="f-input" type="number" min="1" max="500" value={editing.unitsTotal} onChange={(e) => setEditing((x) => ({ ...x, unitsTotal: e.target.value }))} /></div>
@@ -614,9 +631,11 @@ export function LandlordEnquiries() {
   );
 }
 
-const emptyForm = (u) => ({
-  unitsTotal: 1,
-  title: '', locality: '', address: '', society: '', type: 'Apartment', bhk: '', furnishing: 'Unfurnished',
+const emptyForm = (u, nextType = 'Apartment') => ({
+  unitsTotal: nextType === 'Building' ? 20 : 1,
+  unitNumber: '',
+  unitLabelsText: '',
+  title: '', locality: '', address: '', society: '', type: nextType, bhk: '', furnishing: 'Unfurnished',
   carpetArea: '', floor: '', totalFloors: '', ageYears: '', facing: '', availableFrom: '',
   description: '', amenities: [],
   rent: '', maintenance: '', parking: '', deposit: '',
@@ -624,6 +643,66 @@ const emptyForm = (u) => ({
   dealEnabled: false,
   deal: { title: '', discountText: '', badge: 'SET HAI DEAL', validUntil: '' },
 });
+
+function cloneSimilarForm(src, u) {
+  return {
+    unitsTotal: 1,
+    unitNumber: '',
+    unitLabelsText: '',
+    title: src.title || src.society || '',
+    locality: src.locality || '',
+    address: src.address || '',
+    society: src.society || '',
+    type: src.type === 'Building' ? 'Apartment' : (src.type || 'Apartment'),
+    bhk: src.bhk ?? '',
+    furnishing: src.furnishing || 'Unfurnished',
+    carpetArea: src.carpetArea ?? '',
+    floor: '',
+    totalFloors: src.totalFloors ?? '',
+    ageYears: src.ageYears ?? '',
+    facing: src.facing || '',
+    availableFrom: src.availableFrom || '',
+    description: src.description || '',
+    amenities: Array.isArray(src.amenities) ? [...src.amenities] : [],
+    rent: src.rent ?? '',
+    maintenance: src.maintenance ?? '',
+    parking: src.parking ?? '',
+    deposit: src.deposit ?? '',
+    brokerage: src.brokerage ?? '',
+    utilitiesEst: src.utilitiesEst ?? '',
+    ownerName: src.ownerName || u?.name || '',
+    ownerPhone: digits(src.ownerPhone || u?.phone || '').slice(-10),
+    dealEnabled: !!src.deal,
+    deal: src.deal ? { ...src.deal } : { title: '', discountText: '', badge: 'SET HAI DEAL', validUntil: '' },
+  };
+}
+
+function buildFlatSequence(count, startNo = 101, perFloor = 4) {
+  const n = Math.max(1, Math.min(500, Math.trunc(+count) || 1));
+  const s = Math.max(1, Math.trunc(+startNo) || 101);
+  const pf = Math.max(1, Math.min(50, Math.trunc(+perFloor) || 4));
+  const list = [];
+  const baseFloor = Math.floor(s / 100);
+  const baseIdx = (s % 100) || 1;
+  if (s >= 100) {
+    for (let i = 0; i < n; i++) {
+      const zeroIdx = (baseIdx - 1) + i;
+      const fl = baseFloor + Math.floor(zeroIdx / pf);
+      const rm = (zeroIdx % pf) + 1;
+      list.push(`Flat ${fl * 100 + rm}`);
+    }
+  } else {
+    for (let i = 0; i < n; i++) list.push(`Flat ${s + i}`);
+  }
+  return list;
+}
+
+const PROPERTY_KINDS = [
+  { type: 'Apartment', icon: '🏢', title: 'Apartment', sub: 'Single or few flats' },
+  { type: 'Villa', icon: '🏡', title: 'Villa / House', sub: 'Independent home' },
+  { type: 'PG', icon: '🛏️', title: 'PG / Hostel', sub: 'Rooms or beds' },
+  { type: 'Building', icon: '🏙️', title: 'Whole Building', sub: '20+ flats together' },
+];
 
 async function uploadListingPhoto(file) {
   if (file.size > 10485760) throw new Error(`${file.name} is larger than 10 MB.`);
@@ -638,20 +717,48 @@ async function uploadListingPhoto(file) {
 }
 
 export function LandlordAdd() {
-  const { user, refreshLL, showToast } = useApp();
+  const { user, refreshLL, refreshListings, showToast } = useApp();
   const navigate = useNavigate();
-  const [form, setForm] = useState(() => emptyForm(user));
-  const [photos, setPhotos] = useState([]);
+  const location = useLocation();
+  const initialClone = location.state?.cloneFrom || null;
+
+  const [form, setForm] = useState(() => (initialClone ? cloneSimilarForm(initialClone, user) : emptyForm(user)));
+  const [photos, setPhotos] = useState(() => (initialClone && Array.isArray(initialClone.photoUrls) ? [...initialClone.photoUrls] : []));
+  const [cloneBanner, setCloneBanner] = useState(() => (initialClone ? (initialClone.society || initialClone.title) : ''));
+  const [keepClonePhotos, setKeepClonePhotos] = useState(true);
   const [uploadPct, setUploadPct] = useState(0);
   const [hint, setHint] = useState('Up to 10 listing photos · remove a listing to stop showing them');
   const [err, setErr] = useState('');
   const [digi, setDigi] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [postAction, setPostAction] = useState('ask');
+  const [publishedInfo, setPublishedInfo] = useState(null);
+  const [startFlat, setStartFlat] = useState(101);
+  const [flatsPerFloor, setFlatsPerFloor] = useState(4);
   const fileRef = useRef(null);
+  const unitInputRef = useRef(null);
+  const digiVerifiedRef = useRef(false);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
+  useEffect(() => {
+    if (cloneBanner && unitInputRef.current) {
+      setTimeout(() => unitInputRef.current?.focus(), 140);
+    }
+  }, [cloneBanner]);
+
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
+
+  const switchPropertyKind = (nextType) => {
+    setForm((f) => ({
+      ...f,
+      type: nextType,
+      unitsTotal: nextType === 'Building' ? Math.max(4, Number(f.unitsTotal) > 1 ? Number(f.unitsTotal) : 20) : (f.type === 'Building' ? 1 : f.unitsTotal),
+      unitLabelsText: nextType === 'Building' && !f.unitLabelsText
+        ? buildFlatSequence(Math.max(4, Number(f.unitsTotal) > 1 ? Number(f.unitsTotal) : 20), startFlat, flatsPerFloor).join(', ')
+        : f.unitLabelsText,
+    }));
+  };
 
   const handlePhotos = async (e) => {
     const files = Array.from(e.target.files || []);
@@ -676,8 +783,28 @@ export function LandlordAdd() {
     setHint(next.length + ' photo(s) uploaded ✓');
   };
 
-  const submit = (e) => {
-    e.preventDefault();
+  const startCloneMode = (source, sourcePhotos = []) => {
+    setForm(cloneSimilarForm(source, user));
+    setPhotos(keepClonePhotos ? [...sourcePhotos] : []);
+    setCloneBanner(source.society || source.title || source.locality || 'previous property');
+    setPublishedInfo(null);
+    setErr('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => unitInputRef.current?.focus(), 220);
+  };
+
+  const startFreshMode = (nextType = 'Apartment') => {
+    setForm(emptyForm(user, nextType));
+    setPhotos([]);
+    setCloneBanner('');
+    setPublishedInfo(null);
+    setHint('Up to 10 listing photos · remove a listing to stop showing them');
+    setErr('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const submitWithAction = (action) => (e) => {
+    e?.preventDefault?.();
     setErr('');
     if (!form.title.trim() || !form.locality.trim() || !(+form.rent > 0) || !(+form.bhk > 0)) {
       setErr('Add a title, locality, BHK and monthly rent before continuing.');
@@ -687,17 +814,28 @@ export function LandlordAdd() {
       setErr('Enter a valid 10-digit contact number starting with 6–9.');
       return;
     }
-    setDigi(true);
+    setPostAction(action);
+    if (digiVerifiedRef.current) {
+      publish(action);
+    } else {
+      setDigi(true);
+    }
   };
 
-  const publish = async () => {
+  const publish = async (actionOverride) => {
     if (publishing) return;
+    const action = actionOverride || postAction || 'ask';
     setPublishing(true);
     setErr('');
     try {
+      const unitLabels = form.type === 'Building'
+        ? String(form.unitLabelsText || '').split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 500)
+        : [];
       const payload = {
         ...form,
         unitsTotal: Math.max(1, Math.min(500, Math.trunc(+form.unitsTotal) || 1)),
+        unitNumber: form.type === 'Building' ? '' : String(form.unitNumber || '').trim(),
+        unitLabels,
         ownerId: user.id,
         ownerName: form.ownerName.trim() || user.name || 'Owner',
         ownerPhone: '+91' + digits(form.ownerPhone || user.phone).slice(-10),
@@ -707,13 +845,20 @@ export function LandlordAdd() {
         rent: +form.rent || 0,
         deal: form.dealEnabled ? form.deal : null,
       };
-      const l = await apij('/api/listings', payload);
-      showToast('🎉 Listing published: ' + l.title);
-      setForm(emptyForm(user));
-      setPhotos([]);
-      setHint('Up to 10 listing photos · remove a listing to stop showing them');
-      refreshLL(true);
-      navigate('/landlord/listings');
+      const savedListing = await apij('/api/listings', payload);
+      digiVerifiedRef.current = true;
+      await Promise.all([refreshLL(true), refreshListings(true)]);
+
+      if (action === 'similar' && savedListing.type !== 'Building') {
+        showToast(`🎉 Published "${savedListing.title}" — ready for next similar unit!`);
+        startCloneMode({ ...form, ...savedListing }, photos);
+      } else if (action === 'another') {
+        showToast(`🎉 Published "${savedListing.title}" — add your next property!`);
+        startFreshMode('Apartment');
+      } else {
+        showToast('🎉 Listing published: ' + savedListing.title);
+        setPublishedInfo({ listing: savedListing, snapshot: { ...form }, photos: [...photos] });
+      }
     } catch (e2) {
       setErr(e2.message);
     } finally {
@@ -735,26 +880,80 @@ export function LandlordAdd() {
         </div>
       </div>
 
-      <form style={{ padding: 16 }} id="llListForm" onSubmit={submit}>
+      <form style={{ padding: 16 }} id="llListForm" onSubmit={submitWithAction('ask')}>
+        {cloneBanner && (
+          <div className="ll-clone-banner">
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="ll-clone-ttl">📑 Adding similar {form.type} · {cloneBanner}</div>
+              <div className="ll-clone-sub">
+                Same building & amenities pre-filled — just change the <strong>Flat / House No.</strong>, Floor, Rent or Photos below.
+              </div>
+              {photos.length > 0 && (
+                <label className="ll-clone-chk">
+                  <input
+                    type="checkbox"
+                    checked={keepClonePhotos}
+                    onChange={(e) => {
+                      setKeepClonePhotos(e.target.checked);
+                      if (!e.target.checked) setPhotos([]);
+                    }}
+                  />
+                  <span>Keep layout photos ({photos.length})</span>
+                </label>
+              )}
+            </div>
+            <button type="button" className="ll-clone-reset" onClick={() => startFreshMode(form.type)}>Start fresh</button>
+          </div>
+        )}
+
         <div className="section-box">
-          <div className="sb-title">🏢 How many homes / apartments to add?</div>
+          <div className="sb-title">🏘️ What are you listing?</div>
           <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.5 }}>
-            Tell us how many identical units or apartments are available at this property.
+            Choose a flat, villa, PG, or list a complete building with all its flats together.
+          </p>
+          <div className="ll-kind-grid">
+            {PROPERTY_KINDS.map((k) => (
+              <button
+                type="button"
+                key={k.type}
+                className={'ll-kind-card' + (form.type === k.type ? ' active' : '')}
+                onClick={() => switchPropertyKind(k.type)}
+              >
+                <div className="ll-kind-ico">{k.icon}</div>
+                <div className="ll-kind-ttl">{k.title}</div>
+                <div className="ll-kind-sub">{k.sub}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="section-box">
+          <div className="sb-title">
+            {form.type === 'Building' ? '🏙️ How many flats in this building?' : '🔢 How many identical homes to add here?'}
+          </div>
+          <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.5 }}>
+            {form.type === 'Building'
+              ? 'List an entire apartment building (for example 20 flats) under one roof and mark individual flats booked as they rent out.'
+              : 'Listing 1 specific flat? Leave at 1 and use "Save & Add Similar" below to add your next flat number in seconds.'}
           </p>
           <div className="amen-picker" style={{ marginBottom: 10 }}>
-            {[1, 2, 3, 4, 5, 10].map((n) => (
+            {(form.type === 'Building' ? [4, 8, 12, 20, 30, 50] : [1, 2, 3, 4, 5, 10]).map((n) => (
               <button
                 type="button"
                 key={n}
                 className={'amen-chip' + (Number(form.unitsTotal) === n ? ' active' : '')}
-                onClick={() => setForm((f) => ({ ...f, unitsTotal: n }))}
+                onClick={() => setForm((f) => ({
+                  ...f,
+                  unitsTotal: n,
+                  ...(f.type === 'Building' ? { unitLabelsText: buildFlatSequence(n, startFlat, flatsPerFloor).join(', ') } : {}),
+                }))}
               >
-                {n === 1 ? '1 (Single home)' : `${n} homes`}
+                {n === 1 ? '1 (Single home)' : `${n} ${form.type === 'Building' ? 'flats' : 'homes'}`}
               </button>
             ))}
           </div>
           <div className="f-group" style={{ marginBottom: 6 }}>
-            <div className="f-label">Exact number of homes / apartments</div>
+            <div className="f-label">Exact number of {form.type === 'Building' ? 'flats' : 'homes'}</div>
             <input
               className="f-input"
               type="number"
@@ -762,19 +961,74 @@ export function LandlordAdd() {
               min="1"
               max="500"
               value={form.unitsTotal}
-              onChange={(e) => setForm((f) => ({ ...f, unitsTotal: Math.max(1, Math.min(500, Math.trunc(+e.target.value) || 1)) }))}
+              onChange={(e) => {
+                const cnt = Math.max(1, Math.min(500, Math.trunc(+e.target.value) || 1));
+                setForm((f) => ({
+                  ...f,
+                  unitsTotal: cnt,
+                  ...(f.type === 'Building' ? { unitLabelsText: buildFlatSequence(cnt, startFlat, flatsPerFloor).join(', ') } : {}),
+                }));
+              }}
             />
           </div>
+
+          {form.type === 'Building' && (
+            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--cream2)' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 8, alignItems: 'end', marginBottom: 8 }}>
+                <div className="f-group" style={{ marginBottom: 0 }}>
+                  <div className="f-label">Start Flat No.</div>
+                  <input className="f-input" type="number" min="1" value={startFlat} onChange={(e) => setStartFlat(+e.target.value || 101)} />
+                </div>
+                <div className="f-group" style={{ marginBottom: 0 }}>
+                  <div className="f-label">Flats / floor</div>
+                  <input className="f-input" type="number" min="1" max="50" value={flatsPerFloor} onChange={(e) => setFlatsPerFloor(+e.target.value || 4)} />
+                </div>
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ width: 'auto', padding: '11px 12px', fontSize: 12 }}
+                  onClick={() => setForm((f) => ({ ...f, unitLabelsText: buildFlatSequence(f.unitsTotal, startFlat, flatsPerFloor).join(', ') }))}
+                >
+                  Generate
+                </button>
+              </div>
+              <div className="f-group" style={{ marginBottom: 4 }}>
+                <div className="f-label">Flat numbers in building (editable)</div>
+                <textarea
+                  className="f-input"
+                  rows={2}
+                  placeholder="Flat 101, Flat 102, Flat 103…"
+                  value={form.unitLabelsText}
+                  onChange={set('unitLabelsText')}
+                />
+              </div>
+            </div>
+          )}
+
           <div style={{ fontSize: 11.5, color: 'var(--sage)', lineHeight: 1.45 }}>
             {Number(form.unitsTotal) > 1
-              ? `✓ Stays listed in search until all ${form.unitsTotal} homes are booked.`
+              ? `✓ Stays listed in search until all ${form.unitsTotal} ${form.type === 'Building' ? 'flats' : 'homes'} are booked.`
               : '✓ Automatically removed from tenant search once this home is booked.'}
           </div>
         </div>
 
         <div className="section-box">
           <div className="sb-title">🏠 Property details</div>
-          <div className="f-group"><div className="f-label">Property title *</div><input className="f-input" placeholder="e.g. Sunrise Heights 2BHK" value={form.title} onChange={set('title')} /></div>
+          <div className="f-group"><div className="f-label">Property / Building title *</div><input className="f-input" placeholder={form.type === 'Building' ? 'e.g. Sri Sai Residency Tower' : 'e.g. Sunrise Heights 2BHK'} value={form.title} onChange={set('title')} /></div>
+          {form.type !== 'Building' && (
+            <div className="f-group">
+              <div className="f-label">
+                Flat / House / Room No. {cloneBanner ? <span style={{ color: 'var(--ix-orange)', fontWeight: 700 }}>· Update for this home</span> : '(recommended)'}
+              </div>
+              <input
+                ref={unitInputRef}
+                className={'f-input' + (cloneBanner ? ' unit-highlight' : '')}
+                placeholder={form.type === 'Villa' ? 'e.g. Villa 14' : form.type === 'PG' ? 'e.g. Room 204' : 'e.g. Flat 302'}
+                value={form.unitNumber}
+                onChange={set('unitNumber')}
+              />
+            </div>
+          )}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div className="f-group"><div className="f-label">Locality *</div><input className="f-input" placeholder="e.g. Gachibowli" value={form.locality} onChange={set('locality')} /></div>
             <div className="f-group"><div className="f-label">Society / Building</div><input className="f-input" placeholder="e.g. Prestige High Fields" value={form.society} onChange={set('society')} /></div>
@@ -783,7 +1037,12 @@ export function LandlordAdd() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div className="f-group">
               <div className="f-label">Type</div>
-              <select className="f-input" value={form.type} onChange={set('type')}><option>Apartment</option><option>Villa</option><option>PG</option></select>
+              <select className="f-input" value={form.type} onChange={(e) => switchPropertyKind(e.target.value)}>
+                <option value="Apartment">Apartment</option>
+                <option value="Villa">Villa</option>
+                <option value="PG">PG</option>
+                <option value="Building">Building</option>
+              </select>
             </div>
             <div className="f-group"><div className="f-label">BHK *</div><input className="f-input" type="number" inputMode="numeric" min="1" max="10" placeholder="2" value={form.bhk} onChange={set('bhk')} /></div>
             <div className="f-group">
@@ -872,9 +1131,73 @@ export function LandlordAdd() {
         </div>
 
         <div style={{ color: 'var(--err)', fontSize: 12.5, minHeight: 14, marginBottom: 6 }}>{err}</div>
-        <button className="btn-primary" type="submit" disabled={publishing}>{publishing ? 'Publishing…' : 'Continue to DigiLocker verification →'}</button>
-        <p style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'center', marginTop: 10, lineHeight: 1.6 }}>Identity verification required before publishing. In a live product this connects to DigiLocker.</p>
+        <button className="btn-primary" type="submit" disabled={publishing}>
+          {publishing ? 'Publishing…' : '✅ Save & Publish Property →'}
+        </button>
+        <div className="ll-save-more-row">
+          {form.type !== 'Building' && (
+            <button
+              type="button"
+              className="ll-save-sec-btn primary-tint"
+              disabled={publishing}
+              onClick={submitWithAction('similar')}
+            >
+              📑 Save &amp; Add Similar {form.type}
+            </button>
+          )}
+          <button
+            type="button"
+            className="ll-save-sec-btn"
+            disabled={publishing}
+            onClick={submitWithAction('another')}
+          >
+            ➕ Save &amp; Add Different Property
+          </button>
+        </div>
+        <p style={{ fontSize: 11, color: 'var(--muted)', textAlign: 'center', marginTop: 10, lineHeight: 1.6 }}>
+          Identity verification runs once per session before publishing. Choose "Save &amp; Add Similar" to list multiple flats cleanly.
+        </p>
       </form>
+
+      {publishedInfo && (
+        <Modal onClose={() => { setPublishedInfo(null); navigate('/landlord/listings'); }}>
+          <div style={{ textAlign: 'center', marginBottom: 14 }}>
+            <div style={{ fontSize: 34, marginBottom: 6 }}>🎉</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 21, fontWeight: 700, color: 'var(--forest)' }}>
+              {publishedInfo.listing.title} is live!
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 4, lineHeight: 1.5 }}>
+              Do you have another flat, villa, PG, or building to add right now?
+            </p>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => { setPublishedInfo(null); navigate('/landlord/listings'); }}
+            >
+              ✓ No, Just Save (View My Listings)
+            </button>
+            {publishedInfo.listing.type !== 'Building' && (
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ borderColor: 'var(--forest)', color: 'var(--forest)', fontWeight: 700 }}
+                onClick={() => startCloneMode(publishedInfo.snapshot, publishedInfo.photos)}
+              >
+                📑 Yes — Add a Similar {publishedInfo.listing.type} (Same Society / Change Flat No.)
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => startFreshMode('Apartment')}
+            >
+              ➕ Yes — Add a Different Property (Apartment / Villa / PG / Building)
+            </button>
+          </div>
+        </Modal>
+      )}
 
       <DigiLocker open={digi} onDone={() => { setDigi(false); publish(); }} />
     </div>

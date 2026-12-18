@@ -197,8 +197,10 @@ export default function PropertySheet() {
         <div className="d-body prop-layout" id="dBody">
           <div className="prop-main">
             <div className="d-type">
-              {listing.type} · {listing.bhk} BHK · {listing.furnishing}
-              {listing.isBooked ? ' · Booked out' : (listing.unitsTotal > 1 ? ` · ${listing.availableUnits} of ${listing.unitsTotal} homes free` : '')}
+              {listing.type}
+              {listing.unitNumber ? ` · ${listing.unitNumber}` : ''}
+              {` · ${listing.bhk} BHK · ${listing.furnishing}`}
+              {listing.isBooked ? ' · Booked out' : (listing.unitsTotal > 1 ? ` · ${listing.availableUnits} of ${listing.unitsTotal} ${listing.type === 'Building' ? 'flats' : 'homes'} free` : '')}
             </div>
             <div className="d-title">{listing.title}</div>
             <div className="d-loc">📍 {listing.address}{listing.society && listing.society !== listing.title ? ` · ${listing.society}` : ''}<span className="verify-badge">🛡 {listing.verification}</span></div>
@@ -242,6 +244,20 @@ export default function PropertySheet() {
                 <div className={'flag-card' + (f.sev === 'warn' ? '' : ' ok')} key={i}>⚑ {f.msg}</div>
               )) : <div className="flag-card ok">✓ No review flags. Always verify with the landlord.</div>}
             </div>
+
+            {(listing.unitLabels || []).length > 0 && (
+              <div className="section-box">
+                <div className="sb-title">🏢 Flats / Units in this {listing.type} ({listing.availableUnits ?? listing.unitsTotal} of {listing.unitsTotal} available)</div>
+                <div className="amen-grid">
+                  {listing.unitLabels.slice(0, 40).map((u, i) => (
+                    <div className={'amen-tag' + (i >= (listing.availableUnits ?? listing.unitsTotal) ? ' unit-booked' : '')} key={u + i}>{u}</div>
+                  ))}
+                  {listing.unitLabels.length > 40 && (
+                    <div className="amen-tag">+{listing.unitLabels.length - 40} more</div>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="section-box">
               <div className="sb-title">✨ Amenities</div>
