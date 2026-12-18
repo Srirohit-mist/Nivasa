@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { inr, TI } from '../lib/format.js';
 import { Photo } from '../components/ui.jsx';
@@ -17,6 +18,7 @@ const ROWS = [
 
 export default function Compare() {
   const { picked, known, listings, togglePicked, showToast } = useApp();
+  const navigate = useNavigate();
   const items = [...picked].map((id) => known.get(id)).filter(Boolean);
   const [picking, setPicking] = useState(false);
   const [q, setQ] = useState('');
@@ -41,9 +43,14 @@ export default function Compare() {
 
   return (
     <div id="view-compare" className="view active">
-      <div style={{ background: 'var(--forest)', padding: 'max(48px,calc(20px + var(--safe-t))) 20px 22px' }}>
+      <div style={{ background: 'var(--forest)', padding: 'max(46px,calc(16px + var(--safe-t))) 18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <div className="tab-ttl" style={{ fontSize: 22 }}>Side-by-side<br /><strong>comparison</strong></div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            </button>
+            <div className="tab-ttl" style={{ fontSize: 22 }}>Side-by-side<br /><strong>comparison</strong></div>
+          </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999 }}>{picked.size} selected</div>
             <button type="button" className="cmp-add-top" onClick={() => setPicking((v) => !v)}>{picking ? 'Close' : '＋ Add home'}</button>

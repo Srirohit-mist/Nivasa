@@ -330,9 +330,16 @@ export default function Workspace() {
   return (
     <div id="view-workspace" className="view active">
       <div className={isLandlord ? 'll-hdr tab-hdr' : 'home-hdr tab-hdr'} style={{ paddingBottom: 20 }}>
-        <div className="tab-ey" style={isLandlord ? { color: 'var(--gold)' } : undefined}>Tenant &amp; landlord</div>
-        <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Property workspace</strong></div>
-        <div style={{ fontSize: 12.5, color: 'rgba(245,239,230,.78)', marginTop: 6, lineHeight: 1.5 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <button type="button" className="hdr-home-btn" onClick={() => navigate(isLandlord ? '/landlord' : '/discover')} aria-label="Go to Home" title="Home" style={{ marginTop: 2 }}>
+            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+          </button>
+          <div>
+            <div className="tab-ey" style={isLandlord ? { color: 'var(--gold)' } : undefined}>Tenant &amp; landlord</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Property workspace</strong></div>
+          </div>
+        </div>
+        <div style={{ fontSize: 12.5, color: 'rgba(245,239,230,.78)', marginTop: 8, lineHeight: 1.5 }}>
           Chat, share photos of changes or repairs, condition reports and notices — all in one place for each property.
         </div>
       </div>

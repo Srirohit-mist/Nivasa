@@ -26,12 +26,14 @@ export default function Discover() {
   const [ac, setAc] = useState([]);
   const [acOpen, setAcOpen] = useState(false);
   const acTimer = useRef(null);
+  const searchTimer = useRef(null);
   const wrapRef = useRef(null);
   const perPage = 6;
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
-  useEffect(() => () => clearTimeout(acTimer.current), []);
+  useEffect(() => () => { clearTimeout(acTimer.current); clearTimeout(searchTimer.current); }, []);
   useEffect(() => { setPage(0); }, [applied, sortKey]);
+  useEffect(() => { setQ(applied.q || ''); }, [applied.q]);
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -42,25 +44,53 @@ export default function Discover() {
   }, []);
 
   const sorted = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    let pool = listings;
+    if (term) {
+      const prefixOrWord = (f, exact, prefix, word) => {
+        if (!f) return 0;
+        if (f === term) return exact;
+        if (f.startsWith(term)) return prefix;
+        if (term.length >= 2 && f.split(/[\s,./-]+/).some((w) => w.startsWith(term))) return word;
+        return 0;
+      };
+      pool = listings
+        .map((l) => {
+          const score = Math.max(
+            prefixOrWord(String(l.title || '').toLowerCase(), 140, 120, 90),
+            prefixOrWord(String(l.locality || '').toLowerCase(), 110, 95, 75),
+            prefixOrWord(String(l.society || '').toLowerCase(), 80, 65, 50),
+          );
+          return { l, score };
+        })
+        .filter((x) => x.score > 0)
+        .sort((a, b) => b.score - a.score || a.l.id - b.l.id)
+        .map((x) => x.l);
+    }
     const keyFn = {
       rent: (l) => l.rent,
       total: (l) => l.dealGuard?.monthly?.estimatedTotal ?? Infinity,
       rating: (l) => -(l.rating || 0),
     }[sortKey];
-    return keyFn ? [...listings].sort((a, b) => keyFn(a) - keyFn(b)) : [...listings];
-  }, [listings, sortKey]);
+    return keyFn ? [...pool].sort((a, b) => keyFn(a) - keyFn(b)) : [...pool];
+  }, [listings, sortKey, q]);
 
   const shown = sorted.slice(0, (page + 1) * perPage);
   const filtersActive = filterCount(applied);
 
-  const runSearch = (term) => {
+  const runSearch = (term, silent = false) => {
+    clearTimeout(searchTimer.current);
     setAcOpen(false);
-    applyTenantSearch(term);
+    applyTenantSearch(term, silent);
   };
 
   const onSearchInput = (v) => {
     setQ(v);
     clearTimeout(acTimer.current);
+    clearTimeout(searchTimer.current);
+    searchTimer.current = setTimeout(() => {
+      applyTenantSearch(v, true);
+    }, 220);
     if (!v.trim()) { setAc([]); setAcOpen(false); return; }
     acTimer.current = setTimeout(async () => {
       try {
@@ -71,9 +101,18 @@ export default function Discover() {
     }, 200);
   };
 
+  const goHome = () => {
+    if (q || applied.q || filtersActive) {
+      setQ('');
+      setSortKey('');
+      applyTenantSearch('', true);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const openDetail = (id) => {
     addRecent(id);
-    navigate(`/property/${id}`, { state: { backgroundLocation: location } });
+    navigate(`/property/${id}`, { state: { from: '/discover' } });
   };
 
   const onLogout = () => {
@@ -83,39 +122,23 @@ export default function Discover() {
 
   return (
     <div id="view-home" className="view active">
-      <div className="home-hdr" style={{ padding: 'max(20px,calc(12px + var(--safe-t))) 20px 36px' }}>
+      <div className="home-hdr" style={{ padding: 'max(44px,calc(14px + var(--safe-t))) 18px 34px' }}>
         <div className="hdr-top">
-          <div className="logo-row">
+          <button type="button" className="logo-row logo-home-btn" onClick={goHome} aria-label="Nivasa Home">
             <div className="logo-icon">
               <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
             </div>
             <span className="logo-text">nivasa.</span>
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {user?.isAdmin && (
-              <button
-                type="button" className="hdr-mode"
-                onClick={() => navigate('/admin')}
-                title="Admin console"
-              >🛡️ Admin</button>
-            )}
-            <button
-              type="button" className="hdr-mode" id="modeSwitchLandlord"
-              onClick={() => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); }}
-              title="List your property"
-            >🏢 Landlord</button>
+          </button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
             {user ? (
-              <button
-                type="button"
-                onClick={onLogout}
-                style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '7px 13px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
-              >🚪 Log out</button>
+              <button type="button" className="hdr-capsule" onClick={onLogout}>
+                <span>Log out</span>
+              </button>
             ) : (
-              <button
-                type="button" id="loginBtnTop"
-                onClick={() => openAuth()}
-                style={{ background: 'var(--cream)', border: 'none', borderRadius: 10, padding: '7px 13px', color: 'var(--forest)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', whiteSpace: 'nowrap' }}
-              >Log in</button>
+              <button type="button" id="loginBtnTop" className="hdr-capsule solid" onClick={() => openAuth()}>
+                <span>Log in</span>
+              </button>
             )}
           </div>
         </div>
@@ -133,16 +156,23 @@ export default function Discover() {
         <div className="search-bar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7A7A7A" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg>
           <input
-            id="search-q" type="text" name="search" placeholder="City, neighbourhood, society…" autoComplete="on" autoCorrect="on" spellCheck enterKeyHint="search"
+            id="search-q" type="text" name="search" placeholder="Search property name or locality…" autoComplete="on" autoCorrect="on" spellCheck enterKeyHint="search"
             value={q}
             onChange={(e) => onSearchInput(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { setAcOpen(false); runSearch(q); } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { setAcOpen(false); runSearch(q, true); } }}
           />
-          <button type="button" className="search-btn" onClick={() => runSearch(q)}>Search</button>
+          {q ? (
+            <button
+              type="button"
+              className="search-clear"
+              onClick={() => { setQ(''); setAc([]); setAcOpen(false); runSearch('', true); }}
+              aria-label="Clear search"
+            >✕</button>
+          ) : null}
         </div>
         <div className={'autocomplete-list' + (acOpen ? ' open' : '')} id="acList">
           {ac.map((loc) => (
-            <div className="ac-item" key={loc} onClick={() => { setQ(loc); runSearch(loc); }}>{loc}</div>
+            <div className="ac-item" key={loc} onClick={() => { setQ(loc); runSearch(loc, true); }}>{loc}</div>
           ))}
         </div>
       </div>
@@ -165,10 +195,24 @@ export default function Discover() {
         {listLoading ? (
           <><div className="skel skel-card" /><div className="skel skel-card" /><div className="skel skel-card" /></>
         ) : !sorted.length ? (
-          <div className="empty">
+          <div className="empty" style={{ gridColumn: '1 / -1' }}>
             <div className="empty-ico">🔍</div>
-            <div className="empty-ttl">No homes found</div>
-            <p className="empty-sub">Try adjusting your filters.</p>
+            <div className="empty-ttl">{q.trim() ? 'No listing available' : 'No homes found'}</div>
+            <p className="empty-sub">
+              {q.trim()
+                ? `No listing available matching "${q.trim()}". Try another property name or locality.`
+                : 'Try adjusting your filters.'}
+            </p>
+            {(q.trim() || filtersActive > 0) && (
+              <button
+                type="button"
+                className="btn-ghost"
+                style={{ width: 'auto', margin: '12px auto 0', padding: '9px 18px' }}
+                onClick={() => { setQ(''); runSearch('', true); }}
+              >
+                Show all homes
+              </button>
+            )}
           </div>
         ) : shown.map((l) => {
           const n = l.flags?.length || 0;

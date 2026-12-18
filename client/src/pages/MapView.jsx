@@ -68,11 +68,16 @@ export default function MapView() {
   }, [listings, activeId]);
 
   return (
-    <div id="view-map" className="view active" style={{ paddingBottom: 0 }}>
-      <div className="tab-hdr" style={{ background: 'linear-gradient(160deg,var(--forest2),var(--forest3))', padding: 'max(48px,calc(20px + var(--safe-t))) 20px 14px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div><div className="tab-ey">Hyderabad</div><div className="tab-ttl"><strong>Map</strong> view</div></div>
-          <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999 }}>{listings.length} homes</div>
+    <div id="view-map" className="view active map-locked">
+      <div className="tab-hdr" style={{ background: 'linear-gradient(160deg,var(--forest2),var(--forest3))', padding: 'max(46px,calc(14px + var(--safe-t))) 18px 14px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            </button>
+            <div><div className="tab-ey" style={{ marginBottom: 2 }}>Hyderabad</div><div className="tab-ttl" style={{ fontSize: 22 }}><strong>Map</strong> view</div></div>
+          </div>
+          <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999, flexShrink: 0 }}>{listings.length} homes</div>
         </div>
       </div>
       <div id="mapview" ref={mapElRef} />

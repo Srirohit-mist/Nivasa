@@ -26,7 +26,12 @@ export default function FilterDrawer() {
 
   useEffect(() => {
     const t = setTimeout(() => setShown(true), 10);
-    return () => clearTimeout(t);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = prev;
+    };
   }, []);
 
   const close = () => {

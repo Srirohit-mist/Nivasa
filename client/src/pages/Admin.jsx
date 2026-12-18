@@ -185,22 +185,27 @@ export default function Admin() {
   return (
     <div id="view-admin" className="view active">
       <div className="ll-hdr tab-hdr" style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
-        <div>
-          <div className="tab-ey" style={{ color: 'var(--gold)' }}>Admin Console · Live</div>
-          <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Platform <strong>Control</strong></div>
-          <div style={{ fontSize: 11.5, color: 'rgba(245,239,230,.75)', marginTop: 4 }}>Signed in as {user?.email}</div>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, minWidth: 0 }}>
+          <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home" style={{ marginTop: 2 }}>
+            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+          </button>
+          <div style={{ minWidth: 0 }}>
+            <div className="tab-ey" style={{ color: 'var(--gold)' }}>Admin Console · Live</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Platform <strong>Control</strong></div>
+            <div style={{ fontSize: 11.5, color: 'rgba(245,239,230,.75)', marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Signed in as {user?.email}</div>
+          </div>
         </div>
         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
           <button
             type="button"
+            className="hdr-capsule"
             onClick={() => load(false)}
-            style={{ background: 'rgba(255,255,255,.16)', border: '1.5px solid rgba(255,255,255,.28)', borderRadius: 10, padding: '8px 11px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
             title="Refresh"
           >↻</button>
           <button
             type="button"
+            className="hdr-capsule"
             onClick={() => navigate(-1)}
-            style={{ background: 'rgba(255,255,255,.16)', border: '1.5px solid rgba(255,255,255,.28)', borderRadius: 10, padding: '8px 12px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
           >← Back</button>
         </div>
       </div>

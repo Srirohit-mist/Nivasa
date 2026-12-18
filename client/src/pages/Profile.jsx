@@ -39,7 +39,7 @@ export default function Profile() {
 
   const openProperty = (id) => {
     addRecent(id);
-    navigate(`/property/${id}`, { state: { backgroundLocation: location } });
+    navigate(`/property/${id}`, { state: { from: location.pathname } });
   };
 
   const confirmLogout = () => {
@@ -53,6 +53,14 @@ export default function Profile() {
   return (
     <div id="view-profile" className="view active">
       <div className="prof-hdr">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+          <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
+            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+          </button>
+          <button type="button" className="hdr-capsule" onClick={confirmLogout}>
+            <span>Log out</span>
+          </button>
+        </div>
         <div className="prof-avatar">👤</div>
         <div className="prof-name" id="profName">{user?.name || '—'}</div>
         <div className="prof-sub" id="profEmail">{user?.email || '—'}</div>

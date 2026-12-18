@@ -95,27 +95,15 @@ export function LandlordHome() {
   return (
     <div id="view-ll-home" className="view active">
       <div className="ll-hdr tab-hdr">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative', zIndex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative', zIndex: 1, gap: 10 }}>
           <div>
             <div className="tab-ey" style={{ color: 'var(--gold)' }}>Landlord portal</div>
             <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Hello,<br /><strong>{user?.name || 'Landlord'}</strong></div>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            {user?.isAdmin && (
-              <button
-                type="button" onClick={() => navigate('/admin')}
-                style={{ background: 'rgba(192,155,64,.28)', border: '1.5px solid rgba(192,155,64,.6)', borderRadius: 12, padding: '9px 11px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', whiteSpace: 'nowrap' }}
-              >🛡️ Admin</button>
-            )}
-            <button
-              type="button" onClick={() => switchMode('tenant')} id="modeSwitchTenant"
-              title="Switch to tenant mode"
-              style={{ background: 'rgba(255,255,255,.2)', border: '1.5px solid rgba(255,255,255,.35)', borderRadius: 12, padding: '9px 12px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
-            >🏠 Tenant</button>
-            <button
-              type="button" onClick={confirmLogout}
-              style={{ background: 'rgba(255,255,255,.2)', border: '1.5px solid rgba(255,255,255,.35)', borderRadius: 12, padding: '9px 12px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
-            >🚪 Log out</button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+            <button type="button" className="hdr-capsule" onClick={confirmLogout}>
+              <span>Log out</span>
+            </button>
           </div>
         </div>
       </div>

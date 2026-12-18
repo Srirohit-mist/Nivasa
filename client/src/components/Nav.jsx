@@ -17,6 +17,7 @@ const ICONS = {
   logout: <svg {...svgProps}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>,
   login: <svg {...svgProps}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" y1="12" x2="3" y2="12" /></svg>,
   admin: <svg {...svgProps}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>,
+  switchMode: <svg {...svgProps}><polyline points="16 3 21 3 21 8" /><line x1="4" y1="20" x2="21" y2="3" /><polyline points="21 16 21 21 16 21" /><line x1="15" y1="15" x2="21" y2="21" /><line x1="4" y1="4" x2="9" y2="9" /></svg>,
 };
 
 function NavItem({ id, active, badge, label, onClick, children, labelStyle }) {
@@ -66,7 +67,7 @@ function MoreMenu({ open, onClose, items }) {
 }
 
 export function TenantNav() {
-  const { user, picked, saved, logout, showToast, openAuth } = useApp();
+  const { user, picked, saved, logout, showToast, openAuth, switchMode } = useApp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -82,6 +83,7 @@ export function TenantNav() {
   const moreActive = is('/match') || is('/workspace') || is('/split') || is('/admin');
   const moreItems = [
     ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
+    { key: 'landlord', label: 'Switch to Landlord', sub: 'List properties and manage enquiries', icon: ICONS.switchMode, onClick: () => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); } },
     { key: 'match', label: 'Perfect match', sub: 'AI picks homes for your budget', icon: ICONS.match, onClick: () => navigate('/match') },
     { key: 'workspace', label: 'Workspace', sub: 'Chats, notices and condition reports', icon: ICONS.workspace, onClick: () => navigate('/workspace') },
     { key: 'split', label: 'Rent split', sub: 'Split bills with roommates', icon: ICONS.split, onClick: () => navigate('/split') },
@@ -115,7 +117,7 @@ export function TenantNav() {
 }
 
 export function LandlordNav() {
-  const { user, llEnquiries, logout, showToast } = useApp();
+  const { user, llEnquiries, logout, showToast, switchMode } = useApp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -132,6 +134,7 @@ export function LandlordNav() {
   const moreActive = is('/landlord/workspace') || is('/landlord/rent') || is('/admin');
   const moreItems = [
     ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
+    { key: 'tenant', label: 'Switch to Tenant', sub: 'Browse homes and map view', icon: ICONS.switchMode, onClick: () => switchMode('tenant') },
     { key: 'workspace', label: 'Workspace', sub: 'Tenant chats and condition reports', icon: ICONS.workspace, onClick: () => navigate('/landlord/workspace') },
     { key: 'rent', label: 'Rent records', sub: 'Expected monthly income', icon: ICONS.rent, onClick: () => navigate('/landlord/rent') },
     { key: 'logout', label: 'Log out', icon: ICONS.logout, danger: true, onClick: onLogout },
@@ -165,7 +168,7 @@ export function CompareBar() {
   const { picked } = useApp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  if (!picked.size || pathname.startsWith('/compare')) return null;
+  if (!picked.size || pathname.startsWith('/compare') || pathname.startsWith('/map') || pathname.startsWith('/property/') || pathname.startsWith('/admin')) return null;
   return (
     <div className="cbar show" id="cbar">
       <span style={{ fontSize: 13, fontWeight: 600 }}>{picked.size} home{picked.size !== 1 ? 's' : ''} selected</span>

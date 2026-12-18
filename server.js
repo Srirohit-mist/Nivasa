@@ -349,35 +349,30 @@ app.get('/api/listings', async (req, res) => {
     const term = String(q || '').trim().toLowerCase();
     let listings = (data||[]).map(fromDb).filter(isAvailable);
     if (term) {
-      /* Rank results by how close they match:
-         place / title match first, then society, then address. Tags count only for
-         longer queries, so a short term like "Ro" does not match "Metro Nearby".
-         If any place or title matches are close (prefix or word), show only those. */
-      const fieldScore = (f, exact, prefix, word, has) => {
+      /* Match listing name (title), locality, or society cleanly:
+         - For 1-character queries (e.g. "r"), require title/locality/society to start with that character.
+         - For 2+ characters, match full prefix or word prefix on title, locality, or society. */
+      const prefixOrWord = (f, exact, prefix, word) => {
         if (!f) return 0;
         if (f === term) return exact;
         if (f.startsWith(term)) return prefix;
-        if (f.split(/[\s,./-]+/).some(w => w.startsWith(term))) return word;
-        if (f.includes(term)) return has;
+        if (term.length >= 2 && f.split(/[\s,./-]+/).some(w => w.startsWith(term))) return word;
         return 0;
       };
       const scored = [];
       for (const l of listings) {
-        const loc = String(l.locality || '').toLowerCase();
         const title = String(l.title || '').toLowerCase();
+        const loc = String(l.locality || '').toLowerCase();
         const soc = String(l.society || '').toLowerCase();
-        const addr = String(l.address || '').toLowerCase();
-        const place = Math.max(fieldScore(loc, 120, 100, 80, 60), fieldScore(title, 120, 100, 80, 60));
-        const society = fieldScore(soc, 70, 60, 50, 40);
-        const address = fieldScore(addr, 35, 30, 25, 20);
-        const tag = term.length >= 3 && (l.tags || []).some(t => String(t).toLowerCase().includes(term)) ? 10 : 0;
-        const score = Math.max(place, society, address, tag);
-        if (score) scored.push({ l, score, close: Math.max(place, society) >= 50 });
+        const score = Math.max(
+          prefixOrWord(title, 140, 120, 90),
+          prefixOrWord(loc, 110, 95, 75),
+          prefixOrWord(soc, 80, 65, 50),
+        );
+        if (score) scored.push({ l, score });
       }
-      const close = scored.filter(x => x.close);
-      const pool = close.length ? close : scored;
-      pool.sort((a, b) => b.score - a.score || a.l.id - b.l.id);
-      listings = pool.map(x => x.l);
+      scored.sort((a, b) => b.score - a.score || a.l.id - b.l.id);
+      listings = scored.map(x => x.l);
     }
     res.json(listings.map(l=>enrich(l,listings)));
   } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
@@ -1016,7 +1011,7 @@ app.get('/api/localities', async (req, res) => {
     const ranked = all
       .map((l) => {
         const s = l.toLowerCase();
-        const score = s === q ? 100 : s.startsWith(q) ? 80 : s.split(/[\s,./-]+/).some((w) => w.startsWith(q)) ? 60 : s.includes(q) ? 30 : 0;
+        const score = s === q ? 100 : s.startsWith(q) ? 80 : (q.length >= 2 && s.split(/[\s,./-]+/).some((w) => w.startsWith(q))) ? 60 : 0;
         return { l, score };
       })
       .filter((x) => x.score > 0)

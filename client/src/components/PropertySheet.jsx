@@ -34,41 +34,41 @@ export default function PropertySheet() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numId, ensureListing]);
 
-  useEffect(() => { setGalIdx(0); setViewerIdx(null); }, [numId]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    setGalIdx(0);
+    setViewerIdx(null);
+  }, [numId]);
 
   const close = () => {
-    if (location.state?.backgroundLocation || location.state?.from) navigate(-1);
+    if (location.state?.from) navigate(-1);
     else navigate(location.pathname.startsWith('/landlord') ? '/landlord' : '/discover', { replace: true });
   };
+  const goHome = () => navigate('/discover');
 
   if (!listing && loading) {
     return (
-      <>
-        {location.state?.backgroundLocation ? <div className="sheet-ov open" onClick={close} /> : null}
-        <div className="d-sheet open">
-          <div className="gallery-wrap">
-            <div className="skel" style={{ width: '100%', height: '100%' }} />
-            <button type="button" className="gallery-close" onClick={close} aria-label="Close">✕</button>
-          </div>
-          <div className="d-body"><div className="skel" style={{ height: 120, marginTop: 12 }} /></div>
+      <div className="prop-page" id="dSheet">
+        <div className="gallery-wrap">
+          <div className="skel" style={{ width: '100%', height: '100%' }} />
+          <button type="button" className="gallery-home" onClick={goHome} aria-label="Home">🏠</button>
+          <button type="button" className="gallery-close" onClick={close} aria-label="Close">✕</button>
         </div>
-      </>
+        <div className="d-body"><div className="skel" style={{ height: 120, marginTop: 12 }} /></div>
+      </div>
     );
   }
 
   if (!listing) {
     return (
-      <>
-        {location.state?.backgroundLocation ? <div className="sheet-ov open" onClick={close} /> : null}
-        <div className="d-sheet open">
-          <div className="empty" style={{ paddingTop: 80 }}>
-            <div className="empty-ico">🏚️</div>
-            <div className="empty-ttl">Listing not found</div>
-            <p className="empty-sub">This home may have been removed by the owner.</p>
-            <button type="button" className="btn-primary" style={{ marginTop: 18 }} onClick={close}>Go back</button>
-          </div>
+      <div className="prop-page" id="dSheet">
+        <div className="empty" style={{ paddingTop: 96 }}>
+          <div className="empty-ico">🏚️</div>
+          <div className="empty-ttl">Listing not found</div>
+          <p className="empty-sub">This home may have been removed by the owner.</p>
+          <button type="button" className="btn-primary" style={{ marginTop: 18, maxWidth: 260, marginInline: 'auto' }} onClick={goHome}>Go to Home</button>
         </div>
-      </>
+      </div>
     );
   }
 
@@ -135,18 +135,20 @@ export default function PropertySheet() {
 
   return (
     <>
-      {location.state?.backgroundLocation ? <div className="sheet-ov open" id="sheetOv" onClick={close} /> : null}
-      <div className="d-sheet open" id="dSheet">
+      <div className="prop-page" id="dSheet">
         <div
           className="gallery-wrap"
           onTouchStart={(e) => {
+            e.stopPropagation();
             swipedRef.current = false;
             touchX.current = e.touches[0].clientX;
           }}
+          onTouchMove={(e) => { e.stopPropagation(); }}
           onTouchEnd={(e) => {
+            e.stopPropagation();
             if (touchX.current == null) return;
             const dx = touchX.current - e.changedTouches[0].clientX;
-            if (Math.abs(dx) > 40) {
+            if (Math.abs(dx) > 36) {
               swipedRef.current = true;
               goTo(idx + (dx > 0 ? 1 : -1));
             }
@@ -166,7 +168,10 @@ export default function PropertySheet() {
               </div>
             ))}
           </div>
-          <button type="button" className="gallery-close" onClick={close} aria-label="Close">✕</button>
+          <button type="button" className="gallery-home" onClick={goHome} aria-label="Go to Home" title="Home">
+            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="currentColor" /></svg>
+          </button>
+          <button type="button" className="gallery-close" onClick={close} aria-label="Back">✕</button>
           <button type="button" className="gallery-share" onClick={share} aria-label="Share">↑</button>
           {photos.length > 0 && (
             <button

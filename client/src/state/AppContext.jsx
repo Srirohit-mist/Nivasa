@@ -579,11 +579,11 @@ export function AppProvider({ children }) {
     refreshListings(false, merged);
   }, [refreshListings]);
 
-  const applyTenantSearch = useCallback((q) => {
+  const applyTenantSearch = useCallback((q, silent = false) => {
     const merged = { ...appliedRef.current, q };
     appliedRef.current = merged;
     setApplied(merged);
-    refreshListings(false, merged);
+    refreshListings(silent, merged);
   }, [refreshListings]);
 
   const ensureListing = useCallback(async (id) => {

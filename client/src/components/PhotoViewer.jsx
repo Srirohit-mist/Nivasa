@@ -19,13 +19,18 @@ export default function PhotoViewer({ photos = [], index = null, title = '', onC
 
   useEffect(() => {
     if (!open) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => {
       if (e.key === 'Escape') onClose?.();
       else if (e.key === 'ArrowRight') setCur((c) => Math.min(photos.length - 1, c + 1));
       else if (e.key === 'ArrowLeft') setCur((c) => Math.max(0, c - 1));
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, photos.length, onClose]);
 
   if (!open) return null;

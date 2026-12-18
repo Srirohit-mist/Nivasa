@@ -115,6 +115,11 @@ export function LegalModal({ kind, onClose }) {
 
 export function Modal({ children, onClose }) {
   useBackHandler(true, onClose);
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
   return (
     <div className="modal-ov open" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="modal-sheet" style={{ position: 'relative', maxHeight: '88dvh', overflowY: 'auto' }}>
