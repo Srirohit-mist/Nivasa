@@ -20,13 +20,13 @@ const ICONS = {
   switchMode: <svg {...svgProps}><polyline points="16 3 21 3 21 8" /><line x1="4" y1="20" x2="21" y2="3" /><polyline points="21 16 21 21 16 21" /><line x1="15" y1="15" x2="21" y2="21" /><line x1="4" y1="4" x2="9" y2="9" /></svg>,
 };
 
-function NavItem({ id, active, badge, label, onClick, children, labelStyle }) {
+function NavItem({ id, active, badge, label, onClick, children, isAdd }) {
   return (
-    <button type="button" id={id} className={'nav-item' + (active ? ' active' : '')} onClick={onClick}>
-      <div className="nav-icon" style={id === 'nav-ll-add' ? { width: 38, height: 38, background: 'var(--gold)', borderRadius: '50%', marginTop: -12, boxShadow: '0 4px 14px rgba(192,155,64,.5)' } : undefined}>
+    <button type="button" id={id} className={'nav-item' + (active ? ' active' : '') + (isAdd ? ' is-add' : '')} onClick={onClick}>
+      <div className="nav-icon">
         {children}
       </div>
-      <span className="nav-label" style={labelStyle}>{label}</span>
+      <span className="nav-label">{label}</span>
       {badge ? <div className="nav-badge show">{badge}</div> : null}
     </button>
   );
@@ -195,7 +195,7 @@ export function LandlordNav() {
             <NavItem id="nav-ll-listings" active={is('/landlord/listings')} label="Listings" onClick={() => navigate('/landlord/listings')}>
               <svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
             </NavItem>
-            <NavItem id="nav-ll-add" active={is('/landlord/add')} label="Add" labelStyle={{ marginTop: 4 }} onClick={() => navigate('/landlord/add')}>
+            <NavItem id="nav-ll-add" isAdd active={is('/landlord/add')} label="Add" onClick={() => navigate('/landlord/add')}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             </NavItem>
             <NavItem id="nav-ll-enquiries" active={is('/landlord/enquiries')} badge={pending || ''} label="Enquiries" onClick={() => navigate('/landlord/enquiries')}>
