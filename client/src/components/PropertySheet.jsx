@@ -202,6 +202,18 @@ export default function PropertySheet() {
             </div>
             <div className="d-title">{listing.title}</div>
             <div className="d-loc">📍 {listing.address}{listing.society && listing.society !== listing.title ? ` · ${listing.society}` : ''}<span className="verify-badge">🛡 {listing.verification}</span></div>
+            {listing.deal && (
+              <div className="prop-deal-banner">
+                <span className="prop-deal-tag">{listing.deal.badge || 'DEAL'}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="prop-deal-ttl">{listing.deal.discountText || listing.deal.title}</div>
+                  {listing.deal.title && listing.deal.title !== listing.deal.discountText && (
+                    <div className="prop-deal-sub">{listing.deal.title}</div>
+                  )}
+                </div>
+                {listing.deal.validUntil ? <span className="prop-deal-exp">Till {listing.deal.validUntil}</span> : null}
+              </div>
+            )}
             <div className="d-specs">
               <div className="d-spec"><div className="d-spec-val">{listing.carpetArea || '—'}</div><div className="d-spec-lbl">sqft</div></div>
               <div className="d-spec"><div className="d-spec-val">{listing.floor != null && listing.floor !== '' ? `${listing.floor}${listing.totalFloors ? '/' + listing.totalFloors : ''}` : '—'}</div><div className="d-spec-lbl">Floor</div></div>
@@ -212,7 +224,7 @@ export default function PropertySheet() {
             {listing.rating ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
                 <span style={{ color: '#F59E0B', fontSize: 15 }}>{stars(listing.rating)}</span>
-                <span style={{ font: "700 15px 'Fraunces',serif" }}>{listing.rating}</span>
+                <span style={{ font: "700 15px var(--font-display)" }}>{listing.rating}</span>
                 <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>({listing.reviewCount || 0})</span>
               </div>
             ) : null}

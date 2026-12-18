@@ -456,7 +456,7 @@ export default function Admin() {
       {banTarget && (
         <Modal onClose={() => setBanTarget(null)}>
           <form onSubmit={confirmBan}>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 18, fontWeight: 600, color: 'var(--err)', marginBottom: 6 }}>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 600, color: 'var(--err)', marginBottom: 6 }}>
               🚫 Ban {banTarget.name || banTarget.email}
             </div>
             <p style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
@@ -484,7 +484,7 @@ export default function Admin() {
       {editListing && (
         <Modal onClose={() => setEditListing(null)}>
           <form onSubmit={saveEditListing}>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 18, fontWeight: 600, color: 'var(--forest)', marginBottom: 10 }}>Edit listing (Admin)</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 600, color: 'var(--forest)', marginBottom: 10 }}>Edit listing (Admin)</div>
             <div className="f-group"><div className="f-label">Title</div><input className="f-input" value={editListing.title} onChange={(e) => setEditListing((x) => ({ ...x, title: e.target.value }))} /></div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
               <div className="f-group"><div className="f-label">Rent (₹)</div><input className="f-input" type="number" value={editListing.rent} onChange={(e) => setEditListing((x) => ({ ...x, rent: e.target.value }))} /></div>

@@ -30,9 +30,17 @@ export default function MapView() {
       savedView = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
     });
     mapRef.current = map;
-    const t = setTimeout(() => map.invalidateSize(), 120);
+    const t1 = setTimeout(() => map.invalidateSize(), 80);
+    const t2 = setTimeout(() => map.invalidateSize(), 320);
+    let ro = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => map.invalidateSize());
+      ro.observe(mapElRef.current);
+    }
     return () => {
-      clearTimeout(t);
+      clearTimeout(t1);
+      clearTimeout(t2);
+      if (ro) ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       map.remove();
@@ -80,7 +88,7 @@ export default function MapView() {
             </span>
             <div><div className="tab-ey" style={{ marginBottom: 2 }}>Hyderabad</div><div className="tab-ttl" style={{ fontSize: 22 }}><strong>Map</strong> view</div></div>
           </div>
-          <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999, flexShrink: 0 }}>{listings.length} homes</div>
+          <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px var(--font-sans)", padding: '5px 11px', borderRadius: 999, flexShrink: 0 }}>{listings.length} homes</div>
         </div>
       </div>
       <div className="map-body">

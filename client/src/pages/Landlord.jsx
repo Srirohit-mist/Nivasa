@@ -13,6 +13,75 @@ const COMMON_AMENITIES = [
 ];
 const FACING_OPTS = ['', 'East', 'North', 'North-East', 'West', 'South', 'North-West', 'South-East', 'South-West'];
 
+const DEAL_PRESETS = [
+  { label: '1 Month Free', title: 'Move-in Utsav · First Month Rent Free on 11-mo Stay', discountText: '1 Month Free', badge: 'SHANDAAR DEAL' },
+  { label: '₹5,000 Off', title: 'Flat ₹5,000 Off First Month Rent · Direct Owner', discountText: 'Flat ₹5,000 Off', badge: 'LIMITED OFFER' },
+  { label: '50% Off Deposit', title: 'Half Security Deposit · Easy Shift Offer', discountText: '50% Off Deposit', badge: 'EASY MOVE-IN' },
+  { label: 'Zero Brokerage + WiFi', title: 'Zero Brokerage + High-Speed WiFi Included', discountText: 'Zero Brokerage', badge: 'SET HAI DEAL' },
+  { label: '15% Festive Off', title: 'Festive Ghar Wapsi Special · Instant Rent Savings', discountText: 'Flat 15% Off', badge: 'FESTIVE' },
+];
+
+function DealEditor({ deal, enabled, onToggle, onChange, askPrompt = false }) {
+  const val = deal || { title: '', discountText: '', badge: '', validUntil: '' };
+  const setField = (k) => (e) => onChange({ ...val, [k]: e.target.value });
+  return (
+    <div className="deal-editor-box">
+      {askPrompt && (
+        <div className="deal-ask-row">
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700, fontSize: 13.5, color: 'var(--forest)' }}>Add a special deal or offer on this home?</div>
+            <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 2 }}>
+              Homes with offers appear in the Desi Deals showcase on Discover and attract up to 2× faster enquiries.
+            </div>
+          </div>
+          <div className="deal-ask-btns">
+            <button type="button" className={'amen-chip' + (enabled ? ' active' : '')} onClick={() => onToggle(true)}>🎁 Yes, add deal</button>
+            <button type="button" className={'amen-chip' + (!enabled ? ' active' : '')} onClick={() => onToggle(false)}>Skip</button>
+          </div>
+        </div>
+      )}
+      {enabled && (
+        <div style={{ marginTop: askPrompt ? 12 : 0 }}>
+          <div className="f-label" style={{ marginBottom: 6 }}>Quick Desi Deal Presets</div>
+          <div className="amen-picker" style={{ marginBottom: 12 }}>
+            {DEAL_PRESETS.map((p) => {
+              const active = val.discountText === p.discountText;
+              return (
+                <button
+                  type="button"
+                  key={p.label}
+                  className={'amen-chip' + (active ? ' active' : '')}
+                  onClick={() => onChange({ ...val, title: p.title, discountText: p.discountText, badge: p.badge })}
+                >
+                  🏷 {p.label}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+            <div className="f-group">
+              <div className="f-label">Discount highlight *</div>
+              <input className="f-input" placeholder="e.g. Flat ₹5,000 Off" maxLength={48} value={val.discountText} onChange={setField('discountText')} />
+            </div>
+            <div className="f-group">
+              <div className="f-label">Badge tag</div>
+              <input className="f-input" placeholder="e.g. SHANDAAR DEAL" maxLength={32} value={val.badge} onChange={setField('badge')} />
+            </div>
+          </div>
+          <div className="f-group">
+            <div className="f-label">Offer headline / line for tenants</div>
+            <input className="f-input" placeholder="e.g. Book this week & save ₹5,000 on 1st month rent!" maxLength={80} value={val.title} onChange={setField('title')} />
+          </div>
+          <div className="f-group" style={{ marginBottom: 0 }}>
+            <div className="f-label">Valid until (optional)</div>
+            <input className="f-input" type="date" value={val.validUntil || ''} onChange={setField('validUntil')} />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AmenityPicker({ selected = [], onChange }) {
   const [custom, setCustom] = useState('');
   const toggle = (item) => {
@@ -68,7 +137,7 @@ function QuickAction({ icon, label, onClick }) {
       style={{ background: 'var(--white)', border: 'none', borderRadius: 'var(--r-md)', padding: 16, cursor: 'pointer', boxShadow: 'var(--sh-sm)', textAlign: 'center' }}
     >
       <div style={{ fontSize: 26, marginBottom: 6 }}>{icon}</div>
-      <div style={{ font: "600 12.5px 'Inter',sans-serif", color: 'var(--ink2)' }}>{label}</div>
+      <div style={{ font: "600 12.5px var(--font-sans)", color: 'var(--ink2)' }}>{label}</div>
     </button>
   );
 }
@@ -167,8 +236,55 @@ export function LandlordListings() {
   const [busyId, setBusyId] = useState(null);
   const [editing, setEditing] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [dealModal, setDealModal] = useState(null);
+  const [savingDeal, setSavingDeal] = useState(false);
 
   useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
+
+  const openDealModal = (l) => {
+    setDealModal({
+      id: l.id,
+      listingTitle: l.title,
+      deal: l.deal ? { ...l.deal } : { title: '', discountText: '', badge: 'HOT DEAL', validUntil: '' },
+      hasExisting: !!l.deal,
+    });
+  };
+
+  const savePropertyDeal = async (e) => {
+    e.preventDefault();
+    if (!dealModal || savingDeal) return;
+    const d = dealModal.deal;
+    if (!String(d.discountText || '').trim() && !String(d.title || '').trim()) {
+      showToast('Enter a discount highlight or choose a preset');
+      return;
+    }
+    setSavingDeal(true);
+    try {
+      await apij(`/api/listings/${dealModal.id}/deal`, { deal: d }, 'PATCH');
+      showToast('🎁 Deal published on this property!');
+      setDealModal(null);
+      await Promise.all([refreshLL(true), refreshListings(true)]);
+    } catch (err) {
+      showToast('Could not save deal: ' + err.message);
+    } finally {
+      setSavingDeal(false);
+    }
+  };
+
+  const clearPropertyDeal = async () => {
+    if (!dealModal || savingDeal) return;
+    setSavingDeal(true);
+    try {
+      await apij(`/api/listings/${dealModal.id}/deal`, { clear: true }, 'PATCH');
+      showToast('Deal removed from property');
+      setDealModal(null);
+      await Promise.all([refreshLL(true), refreshListings(true)]);
+    } catch (err) {
+      showToast('Could not remove deal: ' + err.message);
+    } finally {
+      setSavingDeal(false);
+    }
+  };
 
   const removeListing = async (l) => {
     if (!window.confirm(`Delete "${l.title}"?\nThis cannot be undone.`)) return;
@@ -259,7 +375,7 @@ export function LandlordListings() {
           {!llListings.length ? (
             <div style={{ textAlign: 'center', padding: '40px 20px' }}>
               <div style={{ fontSize: 40, marginBottom: 12 }}>🏠</div>
-              <div style={{ fontFamily: "'Fraunces',serif", fontSize: 18, color: 'var(--forest)', marginBottom: 6 }}>No listings yet</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, color: 'var(--forest)', marginBottom: 6 }}>No listings yet</div>
               <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 }}>Tap <strong>Add</strong> to publish your first property.</p>
             </div>
           ) : llListings.map((l) => {
@@ -287,6 +403,12 @@ export function LandlordListings() {
                     </span>
                     {inqCount > 0 && <span style={{ fontSize: 11, color: 'var(--sage)', fontWeight: 600 }}>📬 {inqCount} enquir{inqCount > 1 ? 'ies' : 'y'}</span>}
                   </div>
+                  {l.deal ? (
+                    <div className="ll-deal-strip">
+                      <span className="ll-deal-badge">{l.deal.badge || 'DEAL'}</span>
+                      <span className="ll-deal-txt">{l.deal.discountText || l.deal.title}</span>
+                    </div>
+                  ) : null}
                   <div className="ll-listing-actions" style={{ flexWrap: 'wrap' }}>
                     {!l.isBooked && (
                       <button
@@ -310,6 +432,13 @@ export function LandlordListings() {
                         🔓 {total > 1 ? 'Free 1 home' : 'Mark available'}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className={'ll-btn-sm ll-btn-deal' + (l.deal ? ' on' : '')}
+                      onClick={() => openDealModal(l)}
+                    >
+                      🎁 {l.deal ? 'Edit Deal' : 'Add Deal'}
+                    </button>
                     <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => openEdit(l)}>✏️ Edit</button>
                     <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => navigate('/landlord/enquiries')}>📬 Enquiries</button>
                     <button type="button" className="ll-btn-sm ll-btn-del" onClick={() => removeListing(l)}>🗑 Delete</button>
@@ -325,7 +454,7 @@ export function LandlordListings() {
         <Modal onClose={() => setEditing(null)}>
           <form onSubmit={saveEdit}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <div style={{ fontFamily: "'Fraunces',serif", fontSize: 18, fontWeight: 600, color: 'var(--forest)' }}>Edit listing</div>
+              <div style={{ fontFamily: 'var(--font-display)', fontSize: 18, fontWeight: 600, color: 'var(--forest)' }}>Edit listing</div>
               <button type="button" className="gallery-close" style={{ position: 'static' }} onClick={() => setEditing(null)}>✕</button>
             </div>
             <div className="f-group"><div className="f-label">Title</div><input className="f-input" value={editing.title} onChange={(e) => setEditing((x) => ({ ...x, title: e.target.value }))} /></div>
@@ -348,6 +477,44 @@ export function LandlordListings() {
             </div>
             <div className="f-group"><div className="f-label">Description</div><textarea className="f-input" rows={2} value={editing.description} onChange={(e) => setEditing((x) => ({ ...x, description: e.target.value }))} /></div>
             <button type="submit" className="btn-primary" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</button>
+          </form>
+        </Modal>
+      )}
+
+      {dealModal && (
+        <Modal onClose={() => setDealModal(null)}>
+          <form onSubmit={savePropertyDeal}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div>
+                <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--ix-orange)' }}>Property Offer Dashboard</div>
+                <div style={{ fontFamily: 'var(--font-display)', fontSize: 19, fontWeight: 700, color: 'var(--forest)' }}>{dealModal.listingTitle}</div>
+              </div>
+              <button type="button" className="gallery-close" style={{ position: 'static' }} onClick={() => setDealModal(null)}>✕</button>
+            </div>
+            <p style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+              Give tenants a limited-time offer on this property. It shows live on your listing card and in the Desi Deals strip!
+            </p>
+            <DealEditor
+              enabled
+              deal={dealModal.deal}
+              onChange={(deal) => setDealModal((x) => ({ ...x, deal }))}
+            />
+            <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+              <button type="submit" className="btn-primary" style={{ flex: 1 }} disabled={savingDeal}>
+                {savingDeal ? 'Saving…' : '🎁 Save Property Deal'}
+              </button>
+              {dealModal.hasExisting && (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ width: 'auto', padding: '0 14px', color: 'var(--err)', borderColor: 'var(--err)' }}
+                  disabled={savingDeal}
+                  onClick={clearPropertyDeal}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
           </form>
         </Modal>
       )}
@@ -400,7 +567,7 @@ export function LandlordEnquiries() {
         {!llEnquiries.length ? (
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <div style={{ fontSize: 36, marginBottom: 10 }}>📬</div>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 17, color: 'var(--forest)' }}>No enquiries yet</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 17, color: 'var(--forest)' }}>No enquiries yet</div>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6, lineHeight: 1.6 }}>When tenants express interest in your listings, their messages appear here.</p>
           </div>
         ) : llEnquiries.map((e) => {
@@ -454,6 +621,8 @@ const emptyForm = (u) => ({
   description: '', amenities: [],
   rent: '', maintenance: '', parking: '', deposit: '',
   brokerage: '', utilitiesEst: '', ownerName: u?.name || '', ownerPhone: digits(u?.phone || '').slice(-10),
+  dealEnabled: false,
+  deal: { title: '', discountText: '', badge: 'SET HAI DEAL', validUntil: '' },
 });
 
 async function uploadListingPhoto(file) {
@@ -536,6 +705,7 @@ export function LandlordAdd() {
         photoCount: photos.length,
         bhk: +form.bhk || 0,
         rent: +form.rent || 0,
+        deal: form.dealEnabled ? form.deal : null,
       };
       const l = await apij('/api/listings', payload);
       showToast('🎉 Listing published: ' + l.title);
@@ -642,6 +812,17 @@ export function LandlordAdd() {
         </div>
 
         <div className="section-box">
+          <div className="sb-title">🎁 Festive / Move-in Deal (Optional)</div>
+          <DealEditor
+            askPrompt
+            enabled={form.dealEnabled}
+            deal={form.deal}
+            onToggle={(dealEnabled) => setForm((f) => ({ ...f, dealEnabled }))}
+            onChange={(deal) => setForm((f) => ({ ...f, deal }))}
+          />
+        </div>
+
+        <div className="section-box">
           <div className="sb-title">💰 Complete cost disclosure</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div className="f-group"><div className="f-label">Rent (₹) *</div><input className="f-input" type="number" inputMode="numeric" placeholder="28000" value={form.rent} onChange={set('rent')} /></div>
@@ -659,7 +840,7 @@ export function LandlordAdd() {
           <div className="f-group">
             <div className="f-label">Contact number <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 10 }}>(shown to verified tenants)</span></div>
             <div style={{ display: 'flex', gap: 8 }}>
-              <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px 'Inter',sans-serif", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
+              <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px var(--font-sans)", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
               <input
                 className="f-input" type="tel" inputMode="numeric" placeholder="98765 43210" maxLength={10} style={{ flex: 1 }}
                 value={form.ownerPhone}
@@ -720,7 +901,7 @@ export function LandlordRent() {
         {!llListings.length ? (
           <div style={{ textAlign: 'center', padding: '40px 20px' }}>
             <div style={{ fontSize: 36, marginBottom: 10 }}>💳</div>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 17, color: 'var(--forest)' }}>No listings yet</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 17, color: 'var(--forest)' }}>No listings yet</div>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>Add your first property to start tracking rent.</p>
           </div>
         ) : (

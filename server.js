@@ -249,6 +249,21 @@ const LOCALITY_COORDS = {
 /* Convert snake_case DB row → camelCase listing object.
    The JSONB column nearby_places also stores booking data (unitsTotal, unitsBooked)
    so no database migration is needed. Older rows hold a plain array of places. */
+function cleanDeal(d) {
+  if (!d || typeof d !== 'object') return null;
+  const title = String(d.title || '').trim().slice(0, 80);
+  const discountText = String(d.discountText || '').trim().slice(0, 48);
+  const badge = String(d.badge || '').trim().slice(0, 32);
+  const validUntil = d.validUntil ? String(d.validUntil).trim().slice(0, 20) : '';
+  if (!title && !discountText && !badge) return null;
+  return {
+    title: title || discountText || 'Special Deal',
+    discountText: discountText || title,
+    badge: badge || 'DEAL',
+    validUntil,
+  };
+}
+
 function listingMeta(r) {
   const np = r?.nearby_places;
   return (np && !Array.isArray(np) && typeof np === 'object') ? np : {};
@@ -259,6 +274,7 @@ function fromDb(r) {
   const nearbyPlaces = Array.isArray(np) ? np : (Array.isArray(meta.places) ? meta.places : []);
   const unitsTotal = Math.max(1, Number(meta.unitsTotal) || 1);
   const unitsBooked = Math.min(unitsTotal, Math.max(0, Number(meta.unitsBooked) || 0));
+  const deal = cleanDeal(meta.deal);
   return {
     id: r.id, title: r.title, locality: r.locality, address: r.address || r.locality,
     type: r.type || 'Apartment', bhk: r.bhk, furnishing: r.furnishing || 'Unfurnished',
@@ -277,6 +293,7 @@ function fromDb(r) {
     reviews: Array.isArray(r.reviews) ? r.reviews : [], nearbyPlaces,
     unitsTotal, unitsBooked, availableUnits: unitsTotal - unitsBooked,
     isBooked: unitsBooked >= unitsTotal,
+    deal,
     priceTrend: r.price_trend || [], tags: r.tags || [],
   };
 }
@@ -436,6 +453,7 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
         places: [],
         unitsTotal: Math.max(1, Math.trunc(+b.unitsTotal) || 1),
         unitsBooked: Math.min(Math.max(1, Math.trunc(+b.unitsTotal) || 1), Math.max(0, Math.trunc(+b.unitsBooked) || 0)),
+        ...(cleanDeal(b.deal) ? { deal: cleanDeal(b.deal) } : {}),
       },
       price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
     }).select().single();
@@ -483,11 +501,33 @@ app.patch('/api/listings/:id', auth, requireLandlord, async (req, res) => {
       amenities: Array.isArray(b.amenities) ? b.amenities : row.amenities,
       photo_urls: Array.isArray(b.photoUrls) ? b.photoUrls : row.photo_urls,
       photo_count: Array.isArray(b.photoUrls) ? b.photoUrls.length : row.photo_count,
-      nearby_places: mergeListingMeta(row, { unitsTotal, unitsBooked }),
+      nearby_places: mergeListingMeta(row, {
+        unitsTotal,
+        unitsBooked,
+        ...(b.deal !== undefined ? { deal: cleanDeal(b.deal) } : {}),
+      }),
     };
     const { data, error } = await supa.from('listings').update(patch).eq('id', row.id).select().single();
     if (error) throw error;
     await broadcastChange({ kind: 'listing', action: 'updated', id: row.id });
+    const all = await fetchAll();
+    res.json(enrich(fromDb(data), all));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// PATCH /api/listings/:id/deal — landlord adds, updates, or clears a property's promotional deal
+app.patch('/api/listings/:id/deal', auth, requireLandlord, async (req, res) => {
+  try {
+    const { data: row, error: findErr } = await supa.from('listings').select('*').eq('id', +req.params.id).maybeSingle();
+    if (findErr) throw findErr;
+    if (!row) return res.status(404).json({ error: 'Listing not found.' });
+    if (row.owner_id !== req.user.id) return res.status(403).json({ error: 'Not your listing.' });
+    const nextDeal = req.body?.clear ? null : cleanDeal(req.body?.deal ?? req.body);
+    const { data, error } = await supa.from('listings')
+      .update({ nearby_places: mergeListingMeta(row, { deal: nextDeal }) })
+      .eq('id', row.id).select().single();
+    if (error) throw error;
+    await broadcastChange({ kind: 'listing', action: 'deal-updated', id: row.id });
     const all = await fetchAll();
     res.json(enrich(fromDb(data), all));
   } catch (e) { res.status(500).json({ error: e.message }); }

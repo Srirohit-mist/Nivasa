@@ -201,8 +201,8 @@ function Shell() {
           <div key={routeKey} className="route-stage">
             <Routes location={bg || location}>
               <Route path="/" element={<Navigate to={home} replace />} />
-              <Route path="/discover" element={<Discover />} />
-              <Route path="/discover/filters" element={<><Discover /><FilterDrawer /></>} />
+              <Route path="/discover" element={<Discover splashBusy={showLaunch || showIntro} />} />
+              <Route path="/discover/filters" element={<><Discover splashBusy={showLaunch || showIntro} /><FilterDrawer /></>} />
               <Route path="/map" element={<MapView />} />
               <Route path="/match" element={<Match />} />
               <Route path="/compare" element={<Compare />} />

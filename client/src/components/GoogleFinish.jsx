@@ -82,7 +82,7 @@ export default function GoogleFinish() {
           <div className="f-group">
             <div className="f-label">Mobile number <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 10 }}>(Indian, 10 digits)</span></div>
             <div className="f-input-wrap" style={{ display: 'flex', gap: 8 }}>
-              <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px 'Inter',sans-serif", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
+              <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px var(--font-sans)", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
               <input
                 className="f-input" id="gf-phone" type="tel" placeholder="98765 43210" maxLength={10} autoComplete="tel" inputMode="numeric" style={{ flex: 1 }}
                 value={phone} onChange={(e) => setPhone(e.target.value)}

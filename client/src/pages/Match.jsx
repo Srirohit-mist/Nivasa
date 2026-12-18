@@ -165,7 +165,7 @@ export default function Match() {
         ) : (
           <div className="match-placeholder">
             <div style={{ fontSize: 42, marginBottom: 10 }}>✨</div>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 20, color: 'var(--forest)', marginBottom: 6 }}>Set your priorities</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 20, color: 'var(--forest)', marginBottom: 6 }}>Set your priorities</div>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', lineHeight: 1.6 }}>Enter your monthly budget, preferred BHK and must-have amenities on the left, then click <strong>Find my matches</strong> to see ranked homes with full DealGuard cost breakdowns.</p>
           </div>
         )}

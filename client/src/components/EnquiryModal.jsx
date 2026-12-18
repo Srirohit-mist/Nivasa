@@ -76,7 +76,7 @@ export default function EnquiryModal() {
         {sentPhone ? (
           <div style={{ textAlign: 'center', padding: '20px 0' }}>
             <div style={{ fontSize: 52, marginBottom: 12 }}>🎉</div>
-            <div style={{ fontFamily: "'Fraunces',serif", fontSize: 21, color: 'var(--forest)', marginBottom: 8 }}>Enquiry sent!</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 21, color: 'var(--forest)', marginBottom: 8 }}>Enquiry sent!</div>
             <p style={{ fontSize: 13.5, color: 'var(--muted)', lineHeight: 1.6 }}>
               The owner of <strong>{listing ? listing.title : 'this property'}</strong> will receive your contact details and reach out within 24 hours.
             </p>
@@ -112,7 +112,7 @@ export default function EnquiryModal() {
             <div className="f-group">
               <div className="f-label">Phone number * <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 10 }}>(Indian, 10 digits)</span></div>
               <div style={{ display: 'flex', gap: 8 }}>
-                <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px 'Inter',sans-serif", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
+                <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px var(--font-sans)", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
                 <input
                   className={'f-input' + (fieldErr.phone ? ' error' : '')}
                   type="tel" name="phone" autoComplete="tel" placeholder="98765 43210" maxLength={10} inputMode="numeric" style={{ flex: 1 }}

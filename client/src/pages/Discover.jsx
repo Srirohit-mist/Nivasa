@@ -4,15 +4,58 @@ import { useApp, filterCount } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { inr, stars, TI } from '../lib/format.js';
 import { Photo, Avatar } from '../components/ui.jsx';
+import desiVillaImg from '../assets/deals/desi-villa.jpg';
+import desiApartmentImg from '../assets/deals/desi-apartment.jpg';
+import desiFestiveImg from '../assets/deals/desi-festive.jpg';
+
+const DESI_PROMO_SLIDES = [
+  {
+    id: 'utsav',
+    img: desiVillaImg,
+    eyebrow: 'APNA GHAR UTSAV · LIVE DEALS',
+    title: 'Naye ghar ki shuruwat,',
+    em: 'bilkul set hai.',
+    sub: 'Direct landlord deals, zero hidden brokerage & flexible move-ins across Hyderabad.',
+    cta: 'Explore Deals',
+    action: 'deals',
+  },
+  {
+    id: 'savings',
+    img: desiApartmentImg,
+    eyebrow: 'SHANDAAR SAVINGS · ZERO CHHUPA KHARCHA',
+    title: 'Zyada ghar dekho,',
+    em: 'kharcha bachao.',
+    sub: 'Unlock 1st-month rent drops, half-deposit homes & DealGuard transparency on every flat.',
+    cta: 'See Top Offers',
+    action: 'cheapest',
+  },
+  {
+    id: 'griha',
+    img: desiFestiveImg,
+    eyebrow: 'GRIHA PRAVESH SPECIAL · VERIFIED HOMES',
+    title: 'Pakka hisab,',
+    em: 'bilkul apna ghar.',
+    sub: 'Curated villas, gated flats & roommate-friendly homes with instant visit scheduling.',
+    cta: 'View Villas & Flats',
+    action: 'all',
+  },
+];
+
+const CURATED_DESI_TILES = [
+  { id: 'tile-deals', badge: 'LIVE OFFERS', title: 'Owner Deals', off: 'Rent Drops & Perks', img: desiFestiveImg, filter: 'deals' },
+  { id: 'tile-nobrok', badge: 'ZERO FEE', title: 'No Brokerage', off: 'Save 100% Fee', img: desiApartmentImg, filter: 'best' },
+  { id: 'tile-villa', badge: 'APNA VILLA', title: 'Curated Villas', off: 'Garden & Courtyard', img: desiVillaImg, filter: 'villas' },
+];
 
 const SORTS = [
   { key: '', label: '✨ Recommended' },
+  { key: 'deals', label: '🎁 Hot Deals' },
   { key: 'rent', label: '💸 Cheapest' },
   { key: 'total', label: '📊 Best value' },
   { key: 'rating', label: '⭐ Rating' },
 ];
 
-export default function Discover() {
+export default function Discover({ splashBusy = false }) {
   const {
     user, listings, listLoading, applied, stats,
     saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode, openAuth,
@@ -25,15 +68,34 @@ export default function Discover() {
   const [page, setPage] = useState(0);
   const [ac, setAc] = useState([]);
   const [acOpen, setAcOpen] = useState(false);
+  const [dealsRevealed, setDealsRevealed] = useState(false);
+  const [dealsExpanded, setDealsExpanded] = useState(true);
+  const [slideIdx, setSlideIdx] = useState(0);
   const acTimer = useRef(null);
   const searchTimer = useRef(null);
   const wrapRef = useRef(null);
+  const listHdrRef = useRef(null);
+  const dealTouchX = useRef(null);
   const perPage = 6;
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
   useEffect(() => () => { clearTimeout(acTimer.current); clearTimeout(searchTimer.current); }, []);
   useEffect(() => { setPage(0); }, [applied, sortKey]);
   useEffect(() => { setQ(applied.q || ''); }, [applied.q]);
+
+  // Smoothly slide deals up & push listings down right after opening animation finishes
+  useEffect(() => {
+    if (splashBusy) { setDealsRevealed(false); return undefined; }
+    const t = setTimeout(() => setDealsRevealed(true), 110);
+    return () => clearTimeout(t);
+  }, [splashBusy]);
+
+  // Auto-rotate Desi promo carousel
+  useEffect(() => {
+    if (!dealsRevealed || !dealsExpanded) return undefined;
+    const iv = setInterval(() => setSlideIdx((i) => (i + 1) % DESI_PROMO_SLIDES.length), 5000);
+    return () => clearInterval(iv);
+  }, [dealsRevealed, dealsExpanded]);
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -43,9 +105,14 @@ export default function Discover() {
     return () => document.removeEventListener('click', onDocClick);
   }, []);
 
+  const dealListings = useMemo(() => listings.filter((l) => !!l.deal), [listings]);
+
   const sorted = useMemo(() => {
     const term = q.trim().toLowerCase();
     let pool = listings;
+    if (sortKey === 'deals') {
+      pool = pool.filter((l) => !!l.deal);
+    }
     if (term) {
       const prefixOrWord = (f, exact, prefix, word) => {
         if (!f) return 0;
@@ -54,7 +121,7 @@ export default function Discover() {
         if (term.length >= 2 && f.split(/[\s,./-]+/).some((w) => w.startsWith(term))) return word;
         return 0;
       };
-      pool = listings
+      pool = pool
         .map((l) => {
           const score = Math.max(
             prefixOrWord(String(l.title || '').toLowerCase(), 140, 120, 90),
@@ -119,6 +186,29 @@ export default function Discover() {
     if (window.confirm('Log out of Nivasa?')) logout();
     else showToast('Logout cancelled');
   };
+
+  const handlePromoAction = (action) => {
+    if (action === 'deals') {
+      if (dealListings.length) {
+        setSortKey('deals');
+      } else {
+        setSortKey('total');
+        showToast('Showing best-value homes & zero-brokerage picks');
+      }
+    } else if (action === 'cheapest') {
+      setSortKey('rent');
+    } else if (action === 'villas') {
+      setQ('Villa');
+      runSearch('Villa', true);
+    } else {
+      setSortKey('');
+    }
+    setTimeout(() => {
+      listHdrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
+  };
+
+  const activeSlide = DESI_PROMO_SLIDES[slideIdx];
 
   return (
     <div id="view-home" className="view active">
@@ -190,14 +280,133 @@ export default function Discover() {
 
       <div className="filter-row" id="sortChips">
         {SORTS.map((s) => (
-          <button type="button" key={s.key} className={'fchip' + (sortKey === s.key ? ' active' : '')} onClick={() => setSortKey(s.key)}>{s.label}</button>
+          <button type="button" key={s.key} className={'fchip' + (sortKey === s.key ? ' active' : '')} onClick={() => setSortKey(s.key)}>
+            {s.label}
+            {s.key === 'deals' && dealListings.length > 0 ? <span className="badge show">{dealListings.length}</span> : null}
+          </button>
         ))}
         <button type="button" className="fchip" id="filterBtn" onClick={() => navigate('/discover/filters', { state: { backgroundLocation: location } })}>
           ⚙️ Filters<span className={'badge' + (filtersActive ? ' show' : '')} id="filterBadge">{filtersActive}</span>
         </button>
+        <button
+          type="button"
+          className={'fchip' + (dealsExpanded ? ' active' : '')}
+          onClick={() => setDealsExpanded((v) => !v)}
+        >
+          {dealsExpanded ? '✨ Hide Deals' : '🎁 Show Deals'}
+        </button>
       </div>
 
-      <div className="sec-hdr">
+      {/* Ixigo-inspired Desi Deals & Multi-Image Carousel (slides up smoothly, pushing listings down) */}
+      <div className={'deals-stage' + (dealsRevealed && dealsExpanded ? ' open' : '')} aria-hidden={!(dealsRevealed && dealsExpanded)}>
+        <div className="deals-stage-clip">
+          <div className="deals-inner">
+            <div
+              className="deals-hero"
+              onTouchStart={(e) => { dealTouchX.current = e.touches[0].clientX; }}
+              onTouchEnd={(e) => {
+                if (dealTouchX.current == null) return;
+                const dx = dealTouchX.current - e.changedTouches[0].clientX;
+                if (Math.abs(dx) > 36) {
+                  setSlideIdx((i) => (i + (dx > 0 ? 1 : -1) + DESI_PROMO_SLIDES.length) % DESI_PROMO_SLIDES.length);
+                }
+                dealTouchX.current = null;
+              }}
+            >
+              {DESI_PROMO_SLIDES.map((sl, i) => (
+                <img
+                  key={sl.id}
+                  src={sl.img}
+                  alt={sl.eyebrow}
+                  className={'deals-hero-bg' + (i === slideIdx ? ' active' : '')}
+                />
+              ))}
+              <div className="deals-hero-scrim" />
+              <div className="deals-hero-content">
+                <span className="deals-eyebrow">{activeSlide.eyebrow}</span>
+                <h2 className="deals-hero-ttl">
+                  {activeSlide.title} <em>{activeSlide.em}</em>
+                </h2>
+                <p className="deals-hero-sub">{activeSlide.sub}</p>
+                <div className="deals-hero-foot">
+                  <button
+                    type="button"
+                    className="deals-cta-btn"
+                    onClick={() => handlePromoAction(activeSlide.action)}
+                  >
+                    {activeSlide.cta} →
+                  </button>
+                  <div className="deals-dots" role="tablist" aria-label="Deal highlights">
+                    {DESI_PROMO_SLIDES.map((sl, i) => (
+                      <button
+                        type="button"
+                        key={sl.id}
+                        className={'deals-dot' + (i === slideIdx ? ' active' : '')}
+                        onClick={() => setSlideIdx(i)}
+                        aria-label={`Slide ${i + 1}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="deals-thumbs">
+                {DESI_PROMO_SLIDES.map((sl, i) => (
+                  <button
+                    type="button"
+                    key={sl.id}
+                    className={'deals-thumb' + (i === slideIdx ? ' active' : '')}
+                    onClick={() => setSlideIdx(i)}
+                    aria-label={sl.cta}
+                  >
+                    <img src={sl.img} alt="" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="deals-strip">
+              {dealListings.map((dl) => (
+                <button
+                  type="button"
+                  key={`deal-${dl.id}`}
+                  className="deal-tile live"
+                  onClick={() => openDetail(dl.id)}
+                >
+                  <div className="deal-tile-left">
+                    <span className="deal-tile-badge">{dl.deal.badge || 'OFFER'}</span>
+                    <div className="deal-tile-ttl">{dl.title}</div>
+                    <div className="deal-tile-off">{dl.deal.discountText || dl.deal.title}</div>
+                    <div className="deal-tile-loc">📍 {dl.locality} · {inr(dl.rent)}/mo</div>
+                  </div>
+                  <div className="deal-tile-media">
+                    {dl.photoUrls?.[0] ? <Photo src={dl.photoUrls[0]} alt={dl.title} /> : <img src={desiFestiveImg} alt={dl.title} />}
+                  </div>
+                </button>
+              ))}
+              {CURATED_DESI_TILES.map((t) => (
+                <button
+                  type="button"
+                  key={t.id}
+                  className="deal-tile"
+                  onClick={() => handlePromoAction(t.filter === 'best' ? 'cheapest' : t.filter)}
+                >
+                  <div className="deal-tile-left">
+                    <span className="deal-tile-badge subtle">{t.badge}</span>
+                    <div className="deal-tile-ttl">{t.title}</div>
+                    <div className="deal-tile-off">{t.off}</div>
+                    <div className="deal-tile-loc">Explore →</div>
+                  </div>
+                  <div className="deal-tile-media">
+                    <img src={t.img} alt={t.title} />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="sec-hdr" ref={listHdrRef}>
         <span className="sec-title" id="listCount">{sorted.length} home{sorted.length !== 1 ? 's' : ''} found</span>
         <span className="sec-link" onClick={() => navigate('/map')}>View on map ↗</span>
       </div>
@@ -239,6 +448,9 @@ export default function Discover() {
                   type="button" className="lcard-save" aria-label={sv ? 'Remove from saved' : 'Save home'}
                   onClick={(e) => { e.stopPropagation(); toggleSaved(l.id); }}
                 >{sv ? '❤️' : '🤍'}</button>
+                {l.deal && (
+                  <div className="lcard-deal-ribbon">🎁 {l.deal.discountText || l.deal.badge || 'DEAL'}</div>
+                )}
                 {(l.tags || []).length > 0 && (
                   <div className="lcard-tags">
                     {(l.tags || []).slice(0, 2).map((t) => <div className="lcard-tag" key={t}>{t}</div>)}

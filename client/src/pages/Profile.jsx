@@ -376,7 +376,7 @@ export default function Profile() {
       <div className="logout-wrap" style={{ padding: 16 }}>
         <button
           type="button" onClick={confirmLogout}
-          style={{ width: '100%', background: 'var(--err-bg)', border: '1.5px solid var(--err)', borderRadius: 'var(--r-md)', padding: 14, font: "700 14px 'Inter',sans-serif", color: 'var(--err)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+          style={{ width: '100%', background: 'var(--err-bg)', border: '1.5px solid var(--err)', borderRadius: 'var(--r-md)', padding: 14, font: "700 14px var(--font-sans)", color: 'var(--err)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
         >🚪 Log out of Nivasa</button>
       </div>
 

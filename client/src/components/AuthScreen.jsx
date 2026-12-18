@@ -154,16 +154,18 @@ export default function AuthScreen() {
 
   return (
     <div className="auth-ov" id="authOv">
-      {authOpen && (
-        <button type="button" className="auth-back" onClick={closeAuth}>← Back to browsing</button>
-      )}
       <div className="auth-brand">
         <div className="auth-brand-inner">
-          <div className="auth-logo">
-            <div className="auth-logo-icon">
-              <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+          <div className="auth-brand-top">
+            <div className="auth-logo">
+              <div className="auth-logo-icon">
+                <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+              </div>
+              <span className="auth-logo-text">nivasa.</span>
             </div>
-            <span className="auth-logo-text">nivasa.</span>
+            {authOpen && (
+              <button type="button" className="auth-back" onClick={closeAuth}>← Back to browsing</button>
+            )}
           </div>
           <div className="auth-hero-ey">A smarter way to find home</div>
           <div className="auth-hero-h">Rent with <em>confidence.</em><br />Manage with clarity.</div>
@@ -254,7 +256,7 @@ export default function AuthScreen() {
               <div className="f-group">
                 <div className="f-label">Mobile number <span style={{ color: 'var(--muted)', fontWeight: 400, fontSize: 10 }}>(Indian, 10 digits)</span></div>
                 <div className="f-input-wrap" style={{ display: 'flex', gap: 8 }}>
-                  <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px 'Inter',sans-serif", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
+                  <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px var(--font-sans)", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
                   <input
                     className={fieldClass('rgPhone', cleanPhone)} id="rg-phone" type="tel"
                     placeholder="98765 43210" maxLength={10} autoComplete="tel" inputMode="numeric" style={{ flex: 1 }}
