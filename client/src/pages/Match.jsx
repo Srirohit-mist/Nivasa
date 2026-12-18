@@ -71,7 +71,7 @@ export default function Match() {
   return (
     <div id="view-match" className="view active">
       <div className="tab-hdr" style={{ background: 'linear-gradient(160deg,var(--forest),var(--forest3))' }}>
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
           <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home" style={{ marginTop: 2 }}>
             <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
           </button>

@@ -149,16 +149,18 @@ export default function Split() {
   return (
     <div id="view-split" className="view active">
       <div className="split-hdr">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <div>
-            <div className="split-title">💸 Rent Splitter</div>
-            <div className="split-sub">Split bills fairly among roommates</div>
+        <div className="hdr-inner">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
+            <div>
+              <div className="split-title">💸 Rent Splitter</div>
+              <div className="split-sub">Split bills fairly among roommates</div>
+            </div>
+            <button type="button" className="hdr-capsule" onClick={resetSplit}>Reset</button>
           </div>
-          <button type="button" onClick={resetSplit} style={{ background: 'rgba(255,255,255,.15)', border: 'none', color: '#fff', font: "600 11px 'Inter',sans-serif", padding: '6px 12px', borderRadius: 10, cursor: 'pointer' }}>Reset</button>
-        </div>
-        <div className="sp-total-box">
-          <div className="sp-total-amt" id="sp-grand-total">{inr(totalAmt)}</div>
-          <div className="sp-total-lbl">Total monthly bills · <span>{members.length}</span> members</div>
+          <div className="sp-total-box">
+            <div className="sp-total-amt" id="sp-grand-total">{inr(totalAmt)}</div>
+            <div className="sp-total-lbl">Total monthly bills · <span>{members.length}</span> members</div>
+          </div>
         </div>
       </div>
 

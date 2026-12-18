@@ -39,7 +39,11 @@ function BrandSplash({ mode = 'launch', ready = true, onDone }) {
     if (!ready) return undefined;
     const holdMs = mode === 'login' ? 1100 : 1550;
     const t1 = setTimeout(() => {
-      const target = document.querySelector('.logo-row, .hdr-home-btn');
+      const candidates = [...document.querySelectorAll('.logo-row, .nav-brand, .hdr-home-btn')];
+      const target = candidates.find((el) => {
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0;
+      });
       const rect = target?.getBoundingClientRect();
       if (rect && rect.width > 0 && rect.height > 0) {
         const dx = (rect.left + rect.width / 2) - (window.innerWidth / 2);

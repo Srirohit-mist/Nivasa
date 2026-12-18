@@ -122,33 +122,35 @@ export default function Discover() {
 
   return (
     <div id="view-home" className="view active">
-      <div className="home-hdr" style={{ padding: 'max(44px,calc(14px + var(--safe-t))) 18px 34px' }}>
-        <div className="hdr-top">
-          <button type="button" className="logo-row logo-home-btn" onClick={goHome} aria-label="Nivasa Home">
-            <div className="logo-icon">
-              <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+      <div className="home-hdr">
+        <div className="hdr-inner">
+          <div className="hdr-top">
+            <button type="button" className="logo-row logo-home-btn" onClick={goHome} aria-label="Nivasa Home">
+              <div className="logo-icon">
+                <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+              </div>
+              <span className="logo-text">nivasa.</span>
+            </button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+              {user ? (
+                <button type="button" className="hdr-capsule" onClick={onLogout}>
+                  <span>Log out</span>
+                </button>
+              ) : (
+                <button type="button" id="loginBtnTop" className="hdr-capsule solid" onClick={() => openAuth()}>
+                  <span>Log in</span>
+                </button>
+              )}
             </div>
-            <span className="logo-text">nivasa.</span>
-          </button>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
-            {user ? (
-              <button type="button" className="hdr-capsule" onClick={onLogout}>
-                <span>Log out</span>
-              </button>
-            ) : (
-              <button type="button" id="loginBtnTop" className="hdr-capsule solid" onClick={() => openAuth()}>
-                <span>Log in</span>
-              </button>
-            )}
           </div>
-        </div>
-        <div className="hero-ey">A smarter way to find home</div>
-        <h1 className="hero-h1">Find a place<br />that feels like <em>yours.</em></h1>
-        <p className="hero-sub">Good homes. Clear costs. No awkward surprises.</p>
-        <div className="stats-row">
-          <span className="stat-pill" id="stat-homes">🏠 {stats.totalListings} homes</span>
-          <span className="stat-pill" id="stat-areas">📍 {stats.localities} localities</span>
-          <span className="stat-pill" id="stat-nobrok">✓ {stats.noBrokerage} no brokerage</span>
+          <div className="hero-ey">A smarter way to find home</div>
+          <h1 className="hero-h1">Find a place<br />that feels like <em>yours.</em></h1>
+          <p className="hero-sub">Good homes. Clear costs. No awkward surprises.</p>
+          <div className="stats-row">
+            <span className="stat-pill" id="stat-homes">🏠 {stats.totalListings} homes</span>
+            <span className="stat-pill" id="stat-areas">📍 {stats.localities} localities</span>
+            <span className="stat-pill" id="stat-nobrok">✓ {stats.noBrokerage} no brokerage</span>
+          </div>
         </div>
       </div>
 

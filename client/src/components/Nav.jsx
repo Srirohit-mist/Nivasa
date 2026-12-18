@@ -95,21 +95,38 @@ export function TenantNav() {
   return (
     <>
       <nav className="bottom-nav" id="tenant-nav">
-        <NavItem id="nav-home" active={is('/discover')} label="Discover" onClick={() => navigate('/discover')}>
-          <svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
-        </NavItem>
-        <NavItem id="nav-map" active={is('/map')} label="Map" onClick={() => navigate('/map')}>
-          <svg {...svgProps}><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></svg>
-        </NavItem>
-        <NavItem id="nav-compare" active={is('/compare')} badge={picked.size || ''} label="Compare" onClick={() => navigate('/compare')}>
-          <svg {...svgProps}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
-        </NavItem>
-        <NavItem id="nav-profile" active={is('/profile')} badge={saved.size || ''} label="Profile" onClick={() => navigate('/profile')}>
-          <svg {...svgProps}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
-        </NavItem>
-        <NavItem id="nav-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
-          {ICONS.menu}
-        </NavItem>
+        <div className="bottom-nav-inner">
+          <button type="button" className="nav-brand" onClick={() => navigate('/discover')} aria-label="Nivasa Home">
+            <span className="logo-icon nav-brand-ico">
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            </span>
+            <span className="nav-brand-txt">nivasa.</span>
+          </button>
+          <div className="nav-links">
+            <NavItem id="nav-home" active={is('/discover')} label="Discover" onClick={() => navigate('/discover')}>
+              <svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
+            </NavItem>
+            <NavItem id="nav-map" active={is('/map')} label="Map" onClick={() => navigate('/map')}>
+              <svg {...svgProps}><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></svg>
+            </NavItem>
+            <NavItem id="nav-compare" active={is('/compare')} badge={picked.size || ''} label="Compare" onClick={() => navigate('/compare')}>
+              <svg {...svgProps}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+            </NavItem>
+            <NavItem id="nav-profile" active={is('/profile')} badge={saved.size || ''} label="Profile" onClick={() => navigate('/profile')}>
+              <svg {...svgProps}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+            </NavItem>
+            <NavItem id="nav-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
+              {ICONS.menu}
+            </NavItem>
+          </div>
+          <div className="nav-right">
+            {user ? (
+              <button type="button" className="nav-capsule" onClick={onLogout}>Log out</button>
+            ) : (
+              <button type="button" className="nav-capsule solid" onClick={() => openAuth()}>Log in</button>
+            )}
+          </div>
+        </div>
       </nav>
       <MoreMenu open={moreOpen} onClose={() => setMoreOpen(false)} items={moreItems} />
     </>
@@ -143,21 +160,34 @@ export function LandlordNav() {
   return (
     <>
       <nav className="bottom-nav" id="landlord-nav">
-        <NavItem id="nav-ll-home" active={is('/landlord')} label="Dashboard" onClick={() => navigate('/landlord')}>
-          <svg {...svgProps}><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
-        </NavItem>
-        <NavItem id="nav-ll-listings" active={is('/landlord/listings')} label="Listings" onClick={() => navigate('/landlord/listings')}>
-          <svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
-        </NavItem>
-        <NavItem id="nav-ll-add" active={is('/landlord/add')} label="Add" labelStyle={{ marginTop: 4 }} onClick={() => navigate('/landlord/add')}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
-        </NavItem>
-        <NavItem id="nav-ll-enquiries" active={is('/landlord/enquiries')} badge={pending || ''} label="Enquiries" onClick={() => navigate('/landlord/enquiries')}>
-          <svg {...svgProps}><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg>
-        </NavItem>
-        <NavItem id="nav-ll-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
-          {ICONS.menu}
-        </NavItem>
+        <div className="bottom-nav-inner">
+          <button type="button" className="nav-brand" onClick={() => navigate('/landlord')} aria-label="Nivasa Landlord Home">
+            <span className="logo-icon nav-brand-ico" style={{ background: 'var(--forest)' }}>
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            </span>
+            <span className="nav-brand-txt">nivasa.</span>
+          </button>
+          <div className="nav-links">
+            <NavItem id="nav-ll-home" active={is('/landlord')} label="Dashboard" onClick={() => navigate('/landlord')}>
+              <svg {...svgProps}><rect x="3" y="3" width="7" height="7" /><rect x="14" y="3" width="7" height="7" /><rect x="14" y="14" width="7" height="7" /><rect x="3" y="14" width="7" height="7" /></svg>
+            </NavItem>
+            <NavItem id="nav-ll-listings" active={is('/landlord/listings')} label="Listings" onClick={() => navigate('/landlord/listings')}>
+              <svg {...svgProps}><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg>
+            </NavItem>
+            <NavItem id="nav-ll-add" active={is('/landlord/add')} label="Add" labelStyle={{ marginTop: 4 }} onClick={() => navigate('/landlord/add')}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+            </NavItem>
+            <NavItem id="nav-ll-enquiries" active={is('/landlord/enquiries')} badge={pending || ''} label="Enquiries" onClick={() => navigate('/landlord/enquiries')}>
+              <svg {...svgProps}><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg>
+            </NavItem>
+            <NavItem id="nav-ll-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
+              {ICONS.menu}
+            </NavItem>
+          </div>
+          <div className="nav-right">
+            <button type="button" className="nav-capsule" onClick={onLogout}>Log out</button>
+          </div>
+        </div>
       </nav>
       <MoreMenu open={moreOpen} onClose={() => setMoreOpen(false)} items={moreItems} />
     </>

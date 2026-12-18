@@ -80,7 +80,7 @@ export default function Agreement() {
   return (
     <div id="view-agreement" className="view active">
       <div className="agree-hdr">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
           <div>
             <div className="agree-ttl">📄 Rental Agreement</div>
             <div className="agree-sub">Create a rental-agreement draft</div>

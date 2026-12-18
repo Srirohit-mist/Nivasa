@@ -95,12 +95,12 @@ export function LandlordHome() {
   return (
     <div id="view-ll-home" className="view active">
       <div className="ll-hdr tab-hdr">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative', zIndex: 1, gap: 10 }}>
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative', zIndex: 1, gap: 10 }}>
           <div>
             <div className="tab-ey" style={{ color: 'var(--gold)' }}>Landlord portal</div>
             <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Hello,<br /><strong>{user?.name || 'Landlord'}</strong></div>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+          <div className="hdr-actions-mob" style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
             <button type="button" className="hdr-capsule" onClick={confirmLogout}>
               <span>Log out</span>
             </button>
@@ -233,15 +233,16 @@ export function LandlordListings() {
 
   return (
     <div id="view-ll-listings" className="view active">
-      <div className="ll-hdr tab-hdr" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <div className="tab-ey" style={{ color: 'var(--gold)' }}>Manage</div>
-          <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>My listings</strong></div>
+      <div className="ll-hdr tab-hdr">
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div className="tab-ey" style={{ color: 'var(--gold)' }}>Manage</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>My listings</strong></div>
+          </div>
+          <button
+            type="button" className="hdr-capsule" onClick={() => navigate('/landlord')}
+          >← Home</button>
         </div>
-        <button
-          type="button" onClick={() => navigate('/landlord')}
-          style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '8px 14px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
-        >← Home</button>
       </div>
       <div style={{ padding: '14px 16px' }}>
         <button type="button" className="btn-primary" onClick={() => navigate('/landlord/add')} style={{ marginBottom: 14 }}>+ Add new listing</button>
@@ -375,15 +376,16 @@ export function LandlordEnquiries() {
 
   return (
     <div id="view-ll-enquiries" className="view active">
-      <div className="ll-hdr tab-hdr" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <div className="tab-ey" style={{ color: 'var(--gold)' }}>Inbox</div>
-          <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Tenant enquiries</strong></div>
+      <div className="ll-hdr tab-hdr">
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div className="tab-ey" style={{ color: 'var(--gold)' }}>Inbox</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Tenant enquiries</strong></div>
+          </div>
+          <button
+            type="button" className="hdr-capsule" onClick={() => navigate('/landlord')}
+          >← Home</button>
         </div>
-        <button
-          type="button" onClick={() => navigate('/landlord')}
-          style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '8px 14px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
-        >← Home</button>
       </div>
       <div style={{ padding: '14px 16px' }} id="ll-inq-grid">
         {!llEnquiries.length ? (
@@ -542,15 +544,16 @@ export function LandlordAdd() {
 
   return (
     <div id="view-ll-add" className="view active">
-      <div className="ll-hdr tab-hdr" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <div className="tab-ey" style={{ color: 'var(--gold)' }}>New listing</div>
-          <div className="tab-ttl" style={{ color: 'var(--cream)' }}>List your<br /><strong>property</strong></div>
+      <div className="ll-hdr tab-hdr">
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div>
+            <div className="tab-ey" style={{ color: 'var(--gold)' }}>New listing</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}>List your<br /><strong>property</strong></div>
+          </div>
+          <button
+            type="button" className="hdr-capsule" onClick={() => navigate('/landlord')}
+          >← Home</button>
         </div>
-        <button
-          type="button" onClick={() => navigate('/landlord')}
-          style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '8px 14px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
-        >← Home</button>
       </div>
 
       <form style={{ padding: 16 }} id="llListForm" onSubmit={submit}>
@@ -699,8 +702,10 @@ export function LandlordRent() {
   return (
     <div id="view-ll-rent" className="view active">
       <div className="ll-hdr tab-hdr">
-        <div className="tab-ey" style={{ color: 'var(--gold)' }}>Finance</div>
-        <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Rent overview</strong></div>
+        <div className="hdr-inner">
+          <div className="tab-ey" style={{ color: 'var(--gold)' }}>Finance</div>
+          <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Rent overview</strong></div>
+        </div>
       </div>
       <div style={{ padding: '14px 16px' }} id="ll-rent-grid">
         {!llListings.length ? (

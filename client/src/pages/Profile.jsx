@@ -53,25 +53,27 @@ export default function Profile() {
   return (
     <div id="view-profile" className="view active">
       <div className="prof-hdr">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
-            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
-          </button>
-          <button type="button" className="hdr-capsule" onClick={confirmLogout}>
-            <span>Log out</span>
-          </button>
-        </div>
-        <div className="prof-avatar">👤</div>
-        <div className="prof-name" id="profName">{user?.name || '—'}</div>
-        <div className="prof-sub" id="profEmail">{user?.email || '—'}</div>
-        <div className="prof-stats">
-          <div className="pstat"><div className="pstat-n" id="p-saved-cnt">{savedItems.length}</div><div className="pstat-l">Saved</div></div>
-          <div className="pstat"><div className="pstat-n" id="p-recent-cnt">{recentItems.length}</div><div className="pstat-l">Viewed</div></div>
-          <div className="pstat"><div className="pstat-n" id="p-enq-cnt">{enquiries.length}</div><div className="pstat-l">Enquiries</div></div>
+        <div className="hdr-inner">
+          <div className="prof-hdr-top" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
+              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            </button>
+            <button type="button" className="hdr-capsule" onClick={confirmLogout}>
+              <span>Log out</span>
+            </button>
+          </div>
+          <div className="prof-avatar">👤</div>
+          <div className="prof-name" id="profName">{user?.name || '—'}</div>
+          <div className="prof-sub" id="profEmail">{user?.email || '—'}</div>
+          <div className="prof-stats">
+            <div className="pstat"><div className="pstat-n" id="p-saved-cnt">{savedItems.length}</div><div className="pstat-l">Saved</div></div>
+            <div className="pstat"><div className="pstat-n" id="p-recent-cnt">{recentItems.length}</div><div className="pstat-l">Viewed</div></div>
+            <div className="pstat"><div className="pstat-n" id="p-enq-cnt">{enquiries.length}</div><div className="pstat-l">Enquiries</div></div>
+          </div>
         </div>
       </div>
 
-      <div className="section-box" style={{ margin: '0 16px 14px' }} id="modeCard">
+      <div className="section-box prof-box" id="modeCard">
         <div className="sb-title">🔁 Your mode</div>
         <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 10 }}>
           You are in <strong style={{ color: 'var(--forest)' }}>{mode === 'landlord' ? 'Landlord' : 'Tenant'} mode</strong>. Switch anytime. One account can rent a home and list a property.
@@ -85,7 +87,7 @@ export default function Profile() {
       </div>
 
       {user?.isAdmin && (
-        <div className="section-box" style={{ margin: '0 16px 14px', border: '1.5px solid rgba(192,155,64,.45)' }}>
+        <div className="section-box prof-box" style={{ border: '1.5px solid rgba(192,155,64,.45)' }}>
           <div className="sb-title">🛡️ Admin console</div>
           <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 10 }}>
             View all registered users in real time, ban/unban accounts, verify or remove listed properties, and moderate reports.

@@ -154,15 +154,16 @@ export default function Condition() {
 
   return (
     <div id="view-condition" className="view active">
-      <div className="ll-hdr tab-hdr" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <div>
-          <div className="tab-ey" style={{ color: 'var(--gold)' }}>Private evidence</div>
-          <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Property<br /><strong>condition report</strong></div>
+      <div className="ll-hdr tab-hdr">
+        <div className="hdr-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <div>
+            <div className="tab-ey" style={{ color: 'var(--gold)' }}>Private evidence</div>
+            <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Property<br /><strong>condition report</strong></div>
+          </div>
+          <button
+            type="button" className="hdr-capsule" onClick={() => { if (window.history.state?.idx > 0) navigate(-1); else navigate(isLandlord ? '/landlord/workspace' : '/workspace'); }}
+          >← Home</button>
         </div>
-        <button
-          type="button" onClick={() => { if (window.history.state?.idx > 0) navigate(-1); else navigate(isLandlord ? '/landlord/workspace' : '/workspace'); }}
-          style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '8px 14px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
-        >← Home</button>
       </div>
 
       <div style={{ padding: '14px 16px' }}>

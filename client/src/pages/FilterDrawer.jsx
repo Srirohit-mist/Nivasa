@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
+import { useBackHandler } from '../components/ui.jsx';
 
 function Chips({ options, value, onChange }) {
   return (
@@ -24,20 +25,26 @@ export default function FilterDrawer() {
   const [noBrok, setNoBrok] = useState(!!applied.noBrok);
   const [shown, setShown] = useState(false);
 
-  useEffect(() => {
-    const t = setTimeout(() => setShown(true), 10);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      clearTimeout(t);
-      document.body.style.overflow = prev;
-    };
-  }, []);
-
   const close = () => {
     if (location.state?.backgroundLocation) navigate(-1);
     else navigate('/discover', { replace: true });
   };
+
+  useBackHandler(true, close);
+
+  useEffect(() => {
+    const t = setTimeout(() => setShown(true), 10);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      clearTimeout(t);
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const apply = () => {
     applyFilters({ ...applied, maxRent: String(maxRent).trim(), bhk, type, furn, noBrok });
@@ -55,7 +62,10 @@ export default function FilterDrawer() {
       <div className={'drawer-ov' + (shown ? ' open' : '')} id="filterOv" onClick={close} />
       <div className={'drawer' + (shown ? ' open' : '')} id="filterDrawer" role="dialog" aria-label="Filter homes">
         <div className="d-handle" />
-        <div className="drawer-title">Filter homes</div>
+        <div className="drawer-hdr">
+          <div className="drawer-title" style={{ marginBottom: 0 }}>Filter homes</div>
+          <button type="button" className="drawer-close" onClick={close} aria-label="Close filters">✕</button>
+        </div>
         <div className="f-group">
           <div className="f-label">Max monthly rent (₹)</div>
           <input className="f-input" id="f-rent" type="number" inputMode="numeric" placeholder="e.g. 30,000" value={maxRent} onChange={(e) => setMaxRent(e.target.value)} />
