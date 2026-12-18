@@ -59,7 +59,7 @@ function Shell() {
         return;
       }
       const path = locRef.current.pathname;
-      const home = u.role === 'landlord' ? '/landlord' : '/discover';
+      const home = path.startsWith('/landlord') ? '/landlord' : '/discover';
       if (path !== home) {
         if (window.history.state?.idx > 0) navigate(-1);
         else navigate(home, { replace: true });
@@ -89,40 +89,34 @@ function Shell() {
     );
   }
 
-  const isLandlord = user.role === 'landlord';
+  /* One account can use both modes. The URL decides the active mode:
+     /landlord* is landlord mode, every other path is tenant mode. */
+  const isLandlord = location.pathname.startsWith('/landlord');
   const fallback = isLandlord ? '/landlord' : '/discover';
+  const lastMode = (() => { try { return localStorage.getItem('niv_last_mode'); } catch { return null; } })();
+  const home = (lastMode || user.role) === 'landlord' ? '/landlord' : '/discover';
   const bg = location.state?.backgroundLocation;
 
   return (
     <>
       <Routes location={bg || location}>
-        <Route path="/" element={<Navigate to={fallback} replace />} />
-        {isLandlord ? (
-          <>
-            <Route path="/landlord" element={<LandlordHome />} />
-            <Route path="/landlord/listings" element={<LandlordListings />} />
-            <Route path="/landlord/enquiries" element={<LandlordEnquiries />} />
-            <Route path="/landlord/add" element={<LandlordAdd />} />
-            <Route path="/landlord/rent" element={<LandlordRent />} />
-            <Route path="/condition" element={<Condition />} />
-            <Route path="/property/:id" element={<PropertySheet />} />
-            <Route path="/property/:id/enquire" element={<><PropertySheet /><EnquiryModal /></>} />
-          </>
-        ) : (
-          <>
-            <Route path="/discover" element={<Discover />} />
-            <Route path="/discover/filters" element={<><Discover /><FilterDrawer /></>} />
-            <Route path="/map" element={<MapView />} />
-            <Route path="/match" element={<Match />} />
-            <Route path="/compare" element={<Compare />} />
-            <Route path="/split" element={<Split />} />
-            <Route path="/agreement" element={<Agreement />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/condition" element={<Condition />} />
-            <Route path="/property/:id" element={<PropertySheet />} />
-            <Route path="/property/:id/enquire" element={<><PropertySheet /><EnquiryModal /></>} />
-          </>
-        )}
+        <Route path="/" element={<Navigate to={home} replace />} />
+        <Route path="/discover" element={<Discover />} />
+        <Route path="/discover/filters" element={<><Discover /><FilterDrawer /></>} />
+        <Route path="/map" element={<MapView />} />
+        <Route path="/match" element={<Match />} />
+        <Route path="/compare" element={<Compare />} />
+        <Route path="/split" element={<Split />} />
+        <Route path="/agreement" element={<Agreement />} />
+        <Route path="/profile" element={<Profile />} />
+        <Route path="/condition" element={<Condition />} />
+        <Route path="/landlord" element={<LandlordHome />} />
+        <Route path="/landlord/listings" element={<LandlordListings />} />
+        <Route path="/landlord/enquiries" element={<LandlordEnquiries />} />
+        <Route path="/landlord/add" element={<LandlordAdd />} />
+        <Route path="/landlord/rent" element={<LandlordRent />} />
+        <Route path="/property/:id" element={<PropertySheet />} />
+        <Route path="/property/:id/enquire" element={<><PropertySheet /><EnquiryModal /></>} />
         <Route path="*" element={<Navigate to={fallback} replace />} />
       </Routes>
 

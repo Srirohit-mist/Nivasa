@@ -158,13 +158,14 @@ async function auth(req, res, next) {
   next();
 }
 
-function requireLandlord(req, res, next) {
-  if (req.user?.role !== 'landlord') return res.status(403).json({ error: 'Landlord access only.' });
+/* Every account can use both modes (tenant and landlord). Data is always
+   scoped to the signed-in user, so these guards only require a session.
+   The profile role is the starting mode, not an access limit. */
+function requireLandlord(_req, _res, next) {
   next();
 }
 
-function requireTenant(req, res, next) {
-  if (req.user?.role !== 'tenant') return res.status(403).json({ error: 'Tenant access only.' });
+function requireTenant(_req, _res, next) {
   next();
 }
 
@@ -181,12 +182,13 @@ app.get('/api/profile', auth, async (req, res) => {
 app.post('/api/profile', auth, async (req, res) => {
   try {
     const { name, phone, role, termsAccepted, privacyAccepted } = req.body || {};
-    if (!['tenant','landlord'].includes(role)) return res.status(400).json({ error: 'Role must be tenant or landlord.' });
+    if (role != null && role !== '' && !['tenant','landlord'].includes(role)) return res.status(400).json({ error: 'Role must be tenant or landlord.' });
+    const startRole = role || req.user.role || 'tenant';
     const { data, error } = await supa.from('profiles').upsert({
       id: req.user.id,
       name: (name || '').trim() || req.user.email.split('@')[0],
       phone: (phone || '').replace(/\D/g, ''),
-      role,
+      role: startRole,
       terms_accepted_at: termsAccepted ? new Date().toISOString() : req.user.terms_accepted_at || null,
       privacy_accepted_at: privacyAccepted ? new Date().toISOString() : req.user.privacy_accepted_at || null,
     }, { onConflict: 'id' }).select().single();
@@ -649,7 +651,6 @@ app.post('/api/condition-reports', auth, async (req, res) => {
     if (!listingId || !String(area).trim() || !String(description).trim()) return res.status(400).json({ error: 'Choose a listing and describe the location and condition.' });
     const { data: listing, error: listingError } = await supa.from('listings').select('id, owner_id').eq('id', +listingId).single();
     if (listingError || !listing) return res.status(404).json({ error: 'Listing not found.' });
-    if (req.user.role === 'landlord' && listing.owner_id !== req.user.id) return res.status(403).json({ error: 'You can only report condition for your own listings.' });
     const safeEvidence = Array.isArray(evidence) ? evidence.slice(0, 10).filter(item => item && typeof item.path === 'string' && item.path.startsWith(`evidence/${req.user.id}/`)).map(item => ({
       path: item.path, filename: String(item.filename || 'evidence').slice(0, 180), mime: item.mime, bytes: +item.bytes || 0, sha256: item.sha256,
     })) : [];
@@ -668,7 +669,7 @@ app.get('/api/condition-reports', auth, async (req, res) => {
     const { data: own, error: ownError } = await supa.from('condition_reports').select('*').eq('submitted_by', req.user.id).order('created_at', { ascending: false });
     if (ownError) throw ownError;
     let reports = own || [];
-    if (req.user.role === 'landlord') {
+    {
       const { data: listings, error: listingsError } = await supa.from('listings').select('id').eq('owner_id', req.user.id);
       if (listingsError) throw listingsError;
       const ids = (listings || []).map(l => l.id);

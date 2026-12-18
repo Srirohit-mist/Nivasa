@@ -7,7 +7,7 @@ export default function GoogleFinish() {
   const { pendingProfile, completeGoogleProfile, cancelGoogleProfile } = useApp();
   const [name, setName] = useState(pendingProfile?.name || '');
   const [phone, setPhone] = useState('');
-  const [role, setRole] = useState('');
+  const [usage, setUsage] = useState('');
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -24,13 +24,13 @@ export default function GoogleFinish() {
     else if (!/^\d+$/.test(cleanPhone)) list.push('Mobile number must contain digits only.');
     else if (cleanPhone.length !== 10) list.push('Must be exactly 10 digits.');
     else if (!PHONE_RE.test(cleanPhone)) list.push('Must start with 6, 7, 8 or 9.');
-    if (!role) list.push('Choose Tenant or Landlord.');
+    if (!usage) list.push('Choose how you will use Nivasa.');
     if (!consent) list.push('Accept the Terms & Conditions and Privacy Notice to continue.');
     if (list.length) { setErrors(list); return; }
     setErrors([]);
     setLoading(true);
     try {
-      await completeGoogleProfile({ name: name.trim(), phone: cleanPhone, role });
+      await completeGoogleProfile({ name: name.trim(), phone: cleanPhone, role: usage === 'landlord' ? 'landlord' : 'tenant' });
     } catch (err) {
       setErrors([err.message || 'Could not save your profile.']);
       setLoading(false);
@@ -90,21 +90,28 @@ export default function GoogleFinish() {
             </div>
           </div>
 
-          <div className="f-label" style={{ marginBottom: 8 }}>I am a…</div>
-          <div className="role-cards">
-            <div className={'role-card' + (role === 'tenant' ? ' selected' : '')} id="gfRoleTenant" onClick={() => setRole('tenant')} role="button" tabIndex={0}>
+          <div className="f-label" style={{ marginBottom: 8 }}>How will you use Nivasa? *</div>
+          <div className="role-cards three">
+            <div className={'role-card' + (usage === 'tenant' ? ' selected' : '')} id="gfRoleTenant" onClick={() => setUsage('tenant')} role="button" tabIndex={0}>
               <div className="role-card-tick">✓</div>
               <div className="role-card-ico">🏠</div>
-              <div className="role-card-title">Tenant</div>
-              <div className="role-card-sub">Looking for a home to rent</div>
+              <div className="role-card-title">Find a home</div>
+              <div className="role-card-sub">I am a tenant</div>
             </div>
-            <div className={'role-card' + (role === 'landlord' ? ' selected' : '')} id="gfRoleLandlord" onClick={() => setRole('landlord')} role="button" tabIndex={0}>
+            <div className={'role-card' + (usage === 'landlord' ? ' selected' : '')} id="gfRoleLandlord" onClick={() => setUsage('landlord')} role="button" tabIndex={0}>
               <div className="role-card-tick">✓</div>
               <div className="role-card-ico">🏢</div>
-              <div className="role-card-title">Landlord</div>
-              <div className="role-card-sub">I have a property to list</div>
+              <div className="role-card-title">List a property</div>
+              <div className="role-card-sub">I am a landlord</div>
+            </div>
+            <div className={'role-card' + (usage === 'both' ? ' selected' : '')} id="gfRoleBoth" onClick={() => setUsage('both')} role="button" tabIndex={0}>
+              <div className="role-card-tick">✓</div>
+              <div className="role-card-ico">🔁</div>
+              <div className="role-card-title">Both</div>
+              <div className="role-card-sub">Rent and list</div>
             </div>
           </div>
+          <div style={{ fontSize: 11.5, color: 'var(--muted)', margin: '-10px 0 14px', lineHeight: 1.5 }}>You can switch between tenant and landlord mode anytime after you log in.</div>
 
           <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink2)', margin: '0 0 14px' }}>
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />

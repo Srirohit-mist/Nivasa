@@ -43,7 +43,7 @@ export default function Split() {
     spRef.current = next;
     setSp(next);
     try { localStorage.setItem('niv_split', JSON.stringify(next)); } catch { /* ignore */ }
-    if (!token || user?.role !== 'tenant') return;
+    if (!token) return;
     lastSaveAt.current = Date.now();
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(async () => {
@@ -56,14 +56,14 @@ export default function Split() {
   };
 
   useEffect(() => {
-    if (!token || user?.role !== 'tenant') return undefined;
+    if (!token) return undefined;
     let active = true;
     api('/api/tenant/split')
       .then((r) => { if (active && Date.now() - lastSaveAt.current > 1500) applyServer(r.data); })
       .catch(() => {});
     return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, user?.role]);
+  }, [token]);
 
   useEffect(() => {
     if (!lastEvent || lastEvent.kind !== 'split' || lastEvent.userId !== user?.id) return;

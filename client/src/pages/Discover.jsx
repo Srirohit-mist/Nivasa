@@ -15,7 +15,7 @@ const SORTS = [
 export default function Discover() {
   const {
     user, listings, listLoading, applied, stats,
-    saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast,
+    saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -92,7 +92,7 @@ export default function Discover() {
             <span className="logo-text">nivasa.</span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="hdr-btn" onClick={() => showToast('No new notifications')} aria-label="Notifications">🔔</button>
+            <button type="button" className="hdr-mode" id="modeSwitchLandlord" onClick={() => switchMode('landlord')} title="Switch to landlord mode">🏢 Landlord</button>
             <button
               type="button"
               onClick={onLogout}

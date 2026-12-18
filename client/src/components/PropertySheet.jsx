@@ -35,7 +35,7 @@ export default function PropertySheet() {
 
   const close = () => {
     if (location.state?.backgroundLocation) navigate(-1);
-    else navigate(user?.role === 'landlord' ? '/landlord' : '/discover', { replace: true });
+    else navigate(location.pathname.startsWith('/landlord') ? '/landlord' : '/discover', { replace: true });
   };
 
   if (!listing && loading) {

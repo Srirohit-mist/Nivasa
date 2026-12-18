@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
@@ -31,7 +31,8 @@ async function uploadEvidence(file) {
 export default function Condition() {
   const { user, listings, llListings, showToast } = useApp();
   const navigate = useNavigate();
-  const isLandlord = user?.role === 'landlord';
+  const { pathname } = useLocation();
+  const isLandlord = pathname.startsWith('/landlord');
 
   const [allListings, setAllListings] = useState([]);
   const [listingId, setListingId] = useState('');
@@ -47,7 +48,7 @@ export default function Condition() {
   const [reportsLoading, setReportsLoading] = useState(true);
   const mediaRef = useRef(null);
 
-  const options = isLandlord ? llListings : allListings;
+  const options = [...llListings, ...allListings].filter((l, i, arr) => arr.findIndex((x) => x.id === l.id) === i);
 
   const loadReports = async () => {
     setReportsLoading(true);
@@ -64,11 +65,9 @@ export default function Condition() {
   useEffect(() => {
     window.scrollTo(0, 0);
     loadReports();
-    if (!isLandlord) {
-      api('/api/listings')
-        .then((rows) => setAllListings(rows && rows.length ? rows : (listings || [])))
-        .catch(() => setAllListings(listings || []));
-    }
+    api('/api/listings')
+      .then((rows) => setAllListings(rows && rows.length ? rows : (listings || [])))
+      .catch(() => setAllListings(listings || []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

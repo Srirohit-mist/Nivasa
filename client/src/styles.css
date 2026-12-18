@@ -49,6 +49,12 @@ h1,h2,.serif{font-family:'Fraunces',serif}
 .auth-step-title{font-family:'Fraunces',serif;font-size:21px;font-weight:500;color:var(--forest);margin-bottom:6px}
 .auth-step-sub{font-size:13px;color:var(--muted);margin-bottom:20px;line-height:1.55}
 .role-cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.role-cards.three{grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+.role-cards.three .role-card{padding:14px 6px}
+.role-cards.three .role-card-ico{font-size:26px;margin-bottom:6px}
+.role-cards.three .role-card-title{font-size:13px}
+.role-cards.three .role-card-sub{font-size:10px}
+.role-cards.three .role-card-tick{top:6px;right:6px;width:17px;height:17px;font-size:10px}
 .role-card{background:var(--white);border-radius:var(--r-md);padding:20px 14px;text-align:center;cursor:pointer;border:2.5px solid var(--cream2);transition:all .2s;position:relative}
 .role-card:active{transform:scale(.97)}
 .role-card.selected{border-color:var(--forest);background:rgba(27,58,47,.04)}
@@ -194,6 +200,7 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 .logo-icon{width:36px;height:36px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);border-radius:10px;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
 .logo-text{color:var(--cream);font-family:'Fraunces',serif;font-size:20px;font-weight:500}
 .hdr-btn{width:34px;height:34px;border:none;background:rgba(255,255,255,.15);border-radius:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--cream);font-size:15px}
+.hdr-mode{background:rgba(255,255,255,.18);border:1.5px solid rgba(255,255,255,.3);border-radius:10px;padding:7px 12px;color:var(--cream);font:600 12px 'Inter',sans-serif;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap}
 .hero-ey{font-size:10px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:var(--mint);margin-bottom:6px}
 .hero-h1{font-family:'Fraunces',serif;font-size:28px;font-weight:300;line-height:1.18;color:var(--cream);margin-bottom:4px}
 .hero-h1 em{font-style:italic;font-weight:500;color:var(--mint)}

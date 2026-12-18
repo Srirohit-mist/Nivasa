@@ -21,8 +21,7 @@ const GoogleIcon = () => (
 export default function AuthScreen() {
   const { login, register, signInWithGoogle, showToast } = useApp();
 
-  const [role, setRole] = useState('');
-  const [step, setStep] = useState(1);
+  const [usage, setUsage] = useState('');
   const [tab, setTab] = useState('login');
   const [form, setForm] = useState({ name: '', email: '', phone: '', pwd: '', cpwd: '', liEmail: '', liPwd: '' });
   const [touched, setTouched] = useState({});
@@ -77,11 +76,6 @@ export default function AuthScreen() {
     if (list.length) setTimeout(() => errBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 30);
   };
 
-  const selectRole = (r) => {
-    setRole(r);
-    setErrors([]);
-  };
-
   const switchTab = (t) => {
     setTab(t);
     setErrors([]);
@@ -114,11 +108,12 @@ export default function AuthScreen() {
     if (errs.rgPhone) list.push(errs.rgPhone);
     if (errs.rgPwd) list.push(errs.rgPwd);
     if (errs.rgCpwd) list.push(errs.rgCpwd);
+    if (!usage) list.push('Choose how you will use Nivasa.');
     if (!consent) list.push('Accept the Terms & Conditions and Privacy Notice to create an account.');
     if (list.length) { setErrs(list); return; }
     setLoading(true);
     try {
-      await register({ name: form.name.trim(), email: form.email.trim(), phone: cleanPhone, password: form.pwd, role });
+      await register({ name: form.name.trim(), email: form.email.trim(), phone: cleanPhone, password: form.pwd, role: usage === 'landlord' ? 'landlord' : 'tenant' });
     } catch (e) {
       setErrs([e.message]);
     } finally {
@@ -173,58 +168,11 @@ export default function AuthScreen() {
         </div>
       </div>
 
-      {step === 1 && (
-        <div className="auth-step" id="authStep1">
-          <div className="auth-step-title">I am a…</div>
-          <div className="auth-step-sub">Choose your role. You can always switch later from your profile settings.</div>
-          <div className="role-cards">
-            <div className={'role-card' + (role === 'tenant' ? ' selected' : '')} id="roleCardTenant" onClick={() => selectRole('tenant')} role="button" tabIndex={0}>
-              <div className="role-card-tick">✓</div>
-              <div className="role-card-ico">🏠</div>
-              <div className="role-card-title">Tenant</div>
-              <div className="role-card-sub">Looking for a home to rent</div>
-            </div>
-            <div className={'role-card' + (role === 'landlord' ? ' selected' : '')} id="roleCardLandlord" onClick={() => selectRole('landlord')} role="button" tabIndex={0}>
-              <div className="role-card-tick">✓</div>
-              <div className="role-card-ico">🏢</div>
-              <div className="role-card-title">Landlord</div>
-              <div className="role-card-sub">I have a property to list</div>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn-primary"
-            id="step1Btn"
-            disabled={!role}
-            style={{ opacity: role ? 1 : 0.5, cursor: role ? 'pointer' : 'not-allowed' }}
-            onClick={() => { if (role) setStep(2); }}
-          >
-            Continue →
-          </button>
-          <p className="terms-note" style={{ marginTop: 14 }}>
-            By continuing you agree to our{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); setLegal('terms'); }}>Terms &amp; Conditions</a> and{' '}
-            <a href="#" onClick={(e) => { e.preventDefault(); setLegal('privacy'); }}>Privacy Policy</a>.
-          </p>
-        </div>
-      )}
+      <div className="auth-step" id="authStep2">
+        <div className="auth-step-title" id="step2Title">{tab === 'login' ? 'Welcome back' : 'Create account'}</div>
+        <div className="auth-step-sub">One account for both. Rent a home, list a property, or do both.</div>
 
-      {step === 2 && (
-        <div className="auth-step" id="authStep2">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
-            <button
-              type="button"
-              onClick={() => { setStep(1); setErrors([]); }}
-              style={{ width: 34, height: 34, border: '1.5px solid var(--cream2)', background: 'var(--cream3)', borderRadius: 10, fontSize: 18, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
-              aria-label="Back to role selection"
-            >‹</button>
-            <div>
-              <div className="auth-step-title" style={{ marginBottom: 0 }} id="step2Title">{tab === 'login' ? 'Welcome back' : 'Create account'}</div>
-              <div style={{ fontSize: 12, color: 'var(--muted)' }} id="step2Role">{role === 'tenant' ? '🏠 Tenant' : '🏢 Landlord'} · {role.charAt(0).toUpperCase() + role.slice(1)}</div>
-            </div>
-          </div>
-
-          <div className="auth-tabs">
+        <div className="auth-tabs">
             <div className={'auth-tab' + (tab === 'login' ? ' active' : '')} onClick={() => switchTab('login')} role="button" tabIndex={0}>Log in</div>
             <div className={'auth-tab' + (tab === 'register' ? ' active' : '')} onClick={() => switchTab('register')} role="button" tabIndex={0}>Register</div>
           </div>
@@ -358,6 +306,28 @@ export default function AuthScreen() {
                 {showErr('rgCpwd')}
               </div>
 
+              <div className="f-label" style={{ marginBottom: 8 }}>How will you use Nivasa? *</div>
+              <div className="role-cards three">
+                <div className={'role-card' + (usage === 'tenant' ? ' selected' : '')} id="regUseTenant" onClick={() => setUsage('tenant')} role="button" tabIndex={0}>
+                  <div className="role-card-tick">✓</div>
+                  <div className="role-card-ico">🏠</div>
+                  <div className="role-card-title">Find a home</div>
+                  <div className="role-card-sub">I am a tenant</div>
+                </div>
+                <div className={'role-card' + (usage === 'landlord' ? ' selected' : '')} id="regUseLandlord" onClick={() => setUsage('landlord')} role="button" tabIndex={0}>
+                  <div className="role-card-tick">✓</div>
+                  <div className="role-card-ico">🏢</div>
+                  <div className="role-card-title">List a property</div>
+                  <div className="role-card-sub">I am a landlord</div>
+                </div>
+                <div className={'role-card' + (usage === 'both' ? ' selected' : '')} id="regUseBoth" onClick={() => setUsage('both')} role="button" tabIndex={0}>
+                  <div className="role-card-tick">✓</div>
+                  <div className="role-card-ico">🔁</div>
+                  <div className="role-card-title">Both</div>
+                  <div className="role-card-sub">Rent and list</div>
+                </div>
+              </div>
+
               <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink2)', margin: '0 0 14px' }}>
                 <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
                 <span>
@@ -373,8 +343,7 @@ export default function AuthScreen() {
               <p className="terms-note">Nivasa does not provide legal advice, guarantee listings, or independently verify payments, ownership, or condition unless explicitly stated.</p>
             </form>
           )}
-        </div>
-      )}
+      </div>
 
       <LegalModal kind={legal} onClose={() => setLegal(null)} />
     </div>

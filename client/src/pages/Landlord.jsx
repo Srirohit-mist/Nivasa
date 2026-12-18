@@ -25,7 +25,7 @@ function statusInfo(status) {
 }
 
 export function LandlordHome() {
-  const { user, llListings, llEnquiries, refreshLL, logout, showToast } = useApp();
+  const { user, llListings, llEnquiries, refreshLL, logout, showToast, switchMode } = useApp();
   const navigate = useNavigate();
 
   useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
@@ -45,10 +45,17 @@ export function LandlordHome() {
             <div className="tab-ey" style={{ color: 'var(--gold)' }}>Landlord portal</div>
             <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Hello,<br /><strong>{user?.name || 'Landlord'}</strong></div>
           </div>
-          <button
-            type="button" onClick={confirmLogout}
-            style={{ background: 'rgba(255,255,255,.2)', border: '1.5px solid rgba(255,255,255,.35)', borderRadius: 12, padding: '9px 16px', color: 'var(--cream)', font: "700 12.5px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-          >🚪 Log out</button>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <button
+              type="button" onClick={() => switchMode('tenant')} id="modeSwitchTenant"
+              title="Switch to tenant mode"
+              style={{ background: 'rgba(255,255,255,.2)', border: '1.5px solid rgba(255,255,255,.35)', borderRadius: 12, padding: '9px 12px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+            >🏠 Tenant</button>
+            <button
+              type="button" onClick={confirmLogout}
+              style={{ background: 'rgba(255,255,255,.2)', border: '1.5px solid rgba(255,255,255,.35)', borderRadius: 12, padding: '9px 12px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+            >🚪 Log out</button>
+          </div>
         </div>
       </div>
 
@@ -65,6 +72,7 @@ export function LandlordHome() {
         <QuickAction icon="🏠" label="My listings" onClick={() => navigate('/landlord/listings')} />
         <QuickAction icon="💳" label="Rent records" onClick={() => navigate('/landlord/rent')} />
         <QuickAction icon="📷" label="Condition reports" onClick={() => navigate('/condition')} />
+        <QuickAction icon="🏠" label="Switch to tenant mode" onClick={() => switchMode('tenant')} />
       </div>
 
       <div className="sec-hdr" style={{ paddingTop: 20 }}>

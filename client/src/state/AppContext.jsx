@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { Browser } from '@capacitor/browser';
 import { App as CapApp } from '@capacitor/app';
@@ -65,19 +65,28 @@ async function fetchProfile(token) {
   } catch { return null; }
 }
 
-function postLoginPath(role) {
+const LAST_MODE_KEY = 'niv_last_mode';
+const loadLastMode = () => { try { return localStorage.getItem(LAST_MODE_KEY); } catch { return null; } };
+const saveLastMode = (m) => { try { localStorage.setItem(LAST_MODE_KEY, m === 'landlord' ? 'landlord' : 'tenant'); } catch { /* ignore */ } };
+
+function postLoginPath(role, startMode) {
   let here = '/';
   try { here = window.location.pathname || '/'; } catch { /* ignore */ }
   if (here === OAUTH_WEB_PATH) here = '/';
-  if (role === 'landlord') {
-    return here.startsWith('/landlord') || here === '/condition' ? here : '/landlord';
+  const last = startMode || loadLastMode() || role || 'tenant';
+  const home = last === 'landlord' ? '/landlord' : '/discover';
+  if (here === '/' || here === '/discover' || here.startsWith('/landlord')) {
+    if (here.startsWith('/landlord')) return last === 'landlord' ? here : home;
+    if (home === '/landlord') return home;
+    return here === '/' ? '/discover' : here;
   }
-  if (here.startsWith('/landlord')) return '/discover';
-  return here && here !== '/' ? here : '/discover';
+  return here;
 }
 
 export function AppProvider({ children }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  const mode = location.pathname.startsWith('/landlord') ? 'landlord' : 'tenant';
 
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -116,6 +125,17 @@ export function AppProvider({ children }) {
   const enqSigRef = useRef('');
   const llSigRef = useRef({ l: '', e: '' });
   const toastTimer = useRef(null);
+
+  const switchMode = useCallback((next) => {
+    const target = next === 'landlord' ? 'landlord' : 'tenant';
+    saveLastMode(target);
+    navigate(target === 'landlord' ? '/landlord' : '/discover');
+  }, [navigate]);
+
+  /* Remember the mode the user is in, so the next login lands there. */
+  useEffect(() => {
+    if (user?.id) saveLastMode(mode);
+  }, [mode, user?.id]);
 
   useEffect(() => {
     setTokenGetter(() => tokenRef.current);
@@ -170,7 +190,7 @@ export function AppProvider({ children }) {
     statsSigRef.current = '';
     enqSigRef.current = '';
     llSigRef.current = { l: '', e: '' };
-    ['niv_saved', 'niv_recent', 'niv_enq', 'niv_split', 'niv_token', 'niv_user'].forEach((k) => {
+    ['niv_saved', 'niv_recent', 'niv_enq', 'niv_split', 'niv_token', 'niv_user', LAST_MODE_KEY].forEach((k) => {
       try { localStorage.removeItem(k); } catch { /* ignore */ }
     });
   }, []);
@@ -317,7 +337,8 @@ export function AppProvider({ children }) {
     setNeedsProfile(false);
     setPendingProfile(null);
     setAuthLoading(false);
-    navigate(postLoginPath(profile.role), { replace: true });
+    saveLastMode(profile.role);
+    navigate(postLoginPath(profile.role, profile.role), { replace: true });
   }, [navigate]);
 
   const cancelGoogleProfile = useCallback(async () => {
@@ -373,7 +394,8 @@ export function AppProvider({ children }) {
     setNeedsProfile(false);
     setPendingProfile(null);
     setAuthLoading(false);
-    navigate(postLoginPath(profile.role), { replace: true });
+    saveLastMode(role);
+    navigate(postLoginPath(profile.role, role), { replace: true });
   }, [navigate]);
 
   const logout = useCallback(async () => {
@@ -415,7 +437,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const refreshMyEnquiries = useCallback(async () => {
-    if (!tokenRef.current || roleRef.current !== 'tenant') return;
+    if (!tokenRef.current) return;
     try {
       const rows = await api('/api/tenant/enquiries');
       const mapped = (rows || []).map((r) => ({
@@ -437,7 +459,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const refreshLL = useCallback(async (silent = true) => {
-    if (!tokenRef.current || roleRef.current !== 'landlord') return;
+    if (!tokenRef.current) return;
     if (!silent) setLlLoading(true);
     try {
       const [r1, r2] = await Promise.allSettled([
@@ -497,15 +519,14 @@ export function AppProvider({ children }) {
     }
   }, [remember]);
 
-  /* Load the signed-in user's data once. */
+  /* Load the signed-in user's data once. Both modes are available, so
+     fetch tenant and landlord data for the same account. */
   useEffect(() => {
     if (!user?.id) return;
-    if (user.role === 'landlord') refreshLL(false);
-    else {
-      refreshListings(false);
-      refreshStats();
-      refreshMyEnquiries();
-    }
+    refreshListings(false);
+    refreshStats();
+    refreshMyEnquiries();
+    refreshLL(false);
   }, [user?.id]);
 
   /* Instant realtime sync through Supabase Realtime Broadcast.
@@ -517,24 +538,23 @@ export function AppProvider({ children }) {
     const pending = new Set();
 
     const refreshAll = () => {
-      if (userRef.current?.role === 'landlord') refreshLL(true);
-      else {
-        refreshListings(true);
-        refreshStats();
-        refreshMyEnquiries();
-      }
+      refreshListings(true);
+      refreshStats();
+      refreshMyEnquiries();
+      refreshLL(true);
     };
     const flush = () => {
       timer = null;
       const kinds = new Set(pending);
       pending.clear();
       if (kinds.has('listing')) {
-        if (userRef.current?.role === 'landlord') refreshLL(true);
-        else { refreshListings(true); refreshStats(); }
+        refreshListings(true);
+        refreshStats();
+        refreshLL(true);
       }
       if (kinds.has('enquiry')) {
-        if (userRef.current?.role === 'landlord') refreshLL(true);
-        else refreshMyEnquiries();
+        refreshLL(true);
+        refreshMyEnquiries();
       }
     };
 
@@ -610,6 +630,7 @@ export function AppProvider({ children }) {
 
   const value = useMemo(() => ({
     user, token, authLoading, login, register, logout,
+    mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
@@ -621,6 +642,7 @@ export function AppProvider({ children }) {
     API_BASE,
   }), [
     user, token, authLoading, login, register, logout,
+    mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,

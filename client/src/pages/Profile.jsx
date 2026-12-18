@@ -29,7 +29,7 @@ function StatusBadge({ status }) {
 export default function Profile() {
   const {
     user, known, saved, recent, enquiries, prefs, setPref,
-    addRecent, refreshMyEnquiries, logout, showToast,
+    addRecent, refreshMyEnquiries, logout, showToast, mode, switchMode, llListings,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -61,6 +61,19 @@ export default function Profile() {
           <div className="pstat"><div className="pstat-n" id="p-recent-cnt">{recentItems.length}</div><div className="pstat-l">Viewed</div></div>
           <div className="pstat"><div className="pstat-n" id="p-enq-cnt">{enquiries.length}</div><div className="pstat-l">Enquiries</div></div>
         </div>
+      </div>
+
+      <div className="section-box" style={{ margin: '0 16px 14px' }} id="modeCard">
+        <div className="sb-title">🔁 Your mode</div>
+        <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 10 }}>
+          You are in <strong style={{ color: 'var(--forest)' }}>{mode === 'landlord' ? 'Landlord' : 'Tenant'} mode</strong>. Switch anytime. One account can rent a home and list a property.
+        </div>
+        <button
+          type="button" className="btn-primary" id="modeSwitchBtn"
+          onClick={() => switchMode(mode === 'landlord' ? 'tenant' : 'landlord')}
+        >
+          {mode === 'landlord' ? '🏠 Switch to Tenant mode' : `🏢 Switch to Landlord mode${llListings.length ? ` · ${llListings.length} listing${llListings.length > 1 ? 's' : ''}` : ''}`}
+        </button>
       </div>
 
       <div className="digi-status">
