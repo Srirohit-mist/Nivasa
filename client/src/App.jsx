@@ -188,7 +188,6 @@ function Shell() {
   /* One account can use both modes. The URL decides the active mode:
      /landlord* is landlord mode, every other path is tenant mode. */
   const isLandlord = !!user && location.pathname.startsWith('/landlord');
-  const isPropertyPage = location.pathname.startsWith('/property/');
   const fallback = isLandlord ? '/landlord' : '/discover';
   const lastMode = (() => { try { return localStorage.getItem('niv_last_mode'); } catch { return null; } })();
   const home = user ? ((lastMode || user.role) === 'landlord' ? '/landlord' : '/discover') : '/discover';
@@ -233,7 +232,7 @@ function Shell() {
             </Routes>
           )}
 
-          {!isPropertyPage && (isLandlord ? <LandlordNav /> : <TenantNav />)}
+          {isLandlord ? <LandlordNav /> : <TenantNav />}
           {!isLandlord && <CompareBar />}
           {needsProfile && <GoogleFinish />}
           {!user && authOpen && <AuthScreen />}

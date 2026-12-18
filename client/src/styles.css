@@ -376,7 +376,7 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 /* ══════════════════════════════
    PROPERTY FULLSCREEN PAGE / GALLERY / DETAIL
 ══════════════════════════════ */
-.prop-page{min-height:100dvh;width:100%;background:var(--cream3);position:relative;animation:pageEnter .24s cubic-bezier(.22,1,.36,1)}
+.prop-page{min-height:100dvh;width:100%;background:var(--cream3);position:relative;padding-bottom:calc(var(--nav-h) + var(--safe-b-eff));animation:pageEnter .24s cubic-bezier(.22,1,.36,1)}
 .prop-page .gallery-wrap{height:285px;touch-action:pan-y;overscroll-behavior:contain}
 .sheet-ov{position:fixed;inset:0;background:rgba(27,58,47,.55);backdrop-filter:blur(4px);z-index:60;display:none}
 .sheet-ov.open{display:block}
@@ -412,7 +412,7 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
 .d-owner-role{font-size:11.5px;color:var(--muted)}
 .d-owner-actions{display:flex;gap:7px}
 .d-owner-btn{width:34px;height:34px;border:1.5px solid var(--parchment);background:var(--white);border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer}
-.d-sheet-actions{position:sticky;bottom:0;background:rgba(245,239,230,.97);backdrop-filter:blur(12px);padding:11px 14px calc(11px + var(--safe-b-eff));display:flex;gap:8px;border-top:1px solid var(--cream2);z-index:15}
+.d-sheet-actions{position:sticky;bottom:calc(var(--nav-h) + var(--safe-b-eff));background:rgba(245,239,230,.97);backdrop-filter:blur(12px);padding:11px 14px;display:flex;gap:8px;border-top:1px solid var(--cream2);z-index:15}
 .btn-icon{width:48px;height:48px;flex-shrink:0;border:1.5px solid var(--parchment);background:var(--white);border-radius:var(--r-sm);display:flex;align-items:center;justify-content:center;font-size:17px;cursor:pointer;transition:all .18s}
 .btn-icon.active{border-color:var(--forest);background:rgba(27,58,47,.08)}
 .similar-scroll{display:flex;gap:9px;overflow-x:auto;scrollbar-width:none;padding-bottom:3px;margin-top:7px}
@@ -707,11 +707,11 @@ select.f-input{cursor:pointer;-webkit-appearance:none}
   .map-mini-thumb{width:84px;height:68px;margin-bottom:0;flex-shrink:0}
   .map-mini-body{flex:1;min-width:0}
   #view-map.map-locked #mapview{height:100%;min-height:0}
-  /* Property page — full-width 2-column detail + sticky DealGuard sidebar */
-  .prop-page{max-width:none;margin:0;padding:24px var(--pad) 48px;border-radius:0;box-shadow:none;min-height:100dvh}
+  /* Property page — full-width 2-column detail + sticky DealGuard sidebar below 64px navbar */
+  .prop-page{max-width:none;margin:0;padding:88px var(--pad) 48px;border-radius:0;box-shadow:none;min-height:100dvh}
   .prop-page .gallery-wrap{height:430px;border-radius:22px}
   .prop-layout{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(340px,0.9fr);gap:28px;align-items:start;padding:24px 0 0}
-  .prop-aside{position:sticky;top:24px}
+  .prop-aside{position:sticky;top:84px}
   .prop-aside-actions{display:flex;gap:8px;margin-top:12px}
   .d-sheet-actions{display:none}
   /* Match — 2-column */
