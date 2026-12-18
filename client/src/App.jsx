@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -28,6 +28,30 @@ function BootSplash() {
       <div className="boot-logo">nivasa.</div>
       <div className="boot-spin" />
       <div className="boot-sub">Preparing your home search…</div>
+    </div>
+  );
+}
+
+/* Welcome animation after a successful log in / sign up.
+   The logo starts in the middle of the screen, then glides to the top-left
+   header spot while the backdrop fades out. Works in the app and the browser. */
+function LoginIntro({ onDone }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 1900);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <div className="login-fx" aria-hidden="true">
+      <div className="login-fx-bg" />
+      <div className="login-fx-ring" />
+      <div className="login-fx-check">✓</div>
+      <div className="login-fx-logo">
+        <div className="login-fx-icon">
+          <svg width="26" height="26" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+        </div>
+        <span className="login-fx-text">nivasa.</span>
+      </div>
+      <div className="login-fx-msg">Welcome home</div>
     </div>
   );
 }
@@ -67,6 +91,26 @@ function Shell() {
   const userRef = useRef(user);
   userRef.current = user;
   const lastBack = useRef(0);
+
+  /* Show the welcome animation only on a fresh login, not on app boot.
+     A web Google sign-in returns to /auth/google, so that counts as a login too. */
+  const [showIntro, setShowIntro] = useState(false);
+  const prevUserRef = useRef(user);
+  const prevLoadingRef = useRef(authLoading);
+  const bootOAuthRef = useRef(
+    typeof window !== 'undefined' && (window.location.pathname === '/auth/google' || /(?:^|[#?&])(access_token|code)=/.test(window.location.search + window.location.hash)),
+  );
+  const closeIntro = useCallback(() => setShowIntro(false), []);
+  useEffect(() => {
+    const wasLoading = prevLoadingRef.current;
+    const hadUser = prevUserRef.current;
+    if (!hadUser && user && (!wasLoading || bootOAuthRef.current)) {
+      bootOAuthRef.current = false;
+      setShowIntro(true);
+    }
+    prevUserRef.current = user;
+    prevLoadingRef.current = authLoading;
+  }, [user, authLoading]);
 
   /* Android hardware back button:
      - close a modal first
@@ -152,6 +196,7 @@ function Shell() {
       {!isLandlord && <CompareBar />}
       {needsProfile && <GoogleFinish />}
       {!user && authOpen && <AuthScreen />}
+      {showIntro && <LoginIntro onDone={closeIntro} />}
       <Toast />
     </>
   );

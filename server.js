@@ -308,9 +308,39 @@ app.get('/api/listings', async (req, res) => {
     if (noBrokerage === '1')  query = query.eq('brokerage', 0);
     const { data, error } = await query;
     if (error) throw error;
-    const term = q.toLowerCase();
+    const term = String(q || '').trim().toLowerCase();
     let listings = (data||[]).map(fromDb);
-    if (term) listings = listings.filter(l=>[l.title,l.locality,l.address,l.society,...(l.tags||[])].join(' ').toLowerCase().includes(term));
+    if (term) {
+      /* Rank results by how close they match:
+         place / title match first, then society, then address. Tags count only for
+         longer queries, so a short term like "Ro" does not match "Metro Nearby".
+         If any place or title matches are close (prefix or word), show only those. */
+      const fieldScore = (f, exact, prefix, word, has) => {
+        if (!f) return 0;
+        if (f === term) return exact;
+        if (f.startsWith(term)) return prefix;
+        if (f.split(/[\s,./-]+/).some(w => w.startsWith(term))) return word;
+        if (f.includes(term)) return has;
+        return 0;
+      };
+      const scored = [];
+      for (const l of listings) {
+        const loc = String(l.locality || '').toLowerCase();
+        const title = String(l.title || '').toLowerCase();
+        const soc = String(l.society || '').toLowerCase();
+        const addr = String(l.address || '').toLowerCase();
+        const place = Math.max(fieldScore(loc, 120, 100, 80, 60), fieldScore(title, 120, 100, 80, 60));
+        const society = fieldScore(soc, 70, 60, 50, 40);
+        const address = fieldScore(addr, 35, 30, 25, 20);
+        const tag = term.length >= 3 && (l.tags || []).some(t => String(t).toLowerCase().includes(term)) ? 10 : 0;
+        const score = Math.max(place, society, address, tag);
+        if (score) scored.push({ l, score, close: Math.max(place, society) >= 50 });
+      }
+      const close = scored.filter(x => x.close);
+      const pool = close.length ? close : scored;
+      pool.sort((a, b) => b.score - a.score || a.l.id - b.l.id);
+      listings = pool.map(x => x.l);
+    }
     res.json(listings.map(l=>enrich(l,listings)));
   } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
 });
@@ -802,10 +832,19 @@ app.post('/api/workspace/:threadId/notices', auth, async (req, res) => {
 // GET /api/localities
 app.get('/api/localities', async (req, res) => {
   try {
-    const q = (req.query.q||'').toLowerCase();
+    const q = String(req.query.q||'').trim().toLowerCase();
     const { data } = await supa.from('listings').select('locality');
-    const all = [...new Set((data||[]).map(r=>r.locality))].sort();
-    res.json(q ? all.filter(l=>l.toLowerCase().includes(q)) : all);
+    const all = [...new Set((data||[]).map(r=>r.locality).filter(Boolean))].sort();
+    if (!q) return res.json(all);
+    const ranked = all
+      .map((l) => {
+        const s = l.toLowerCase();
+        const score = s === q ? 100 : s.startsWith(q) ? 80 : s.split(/[\s,./-]+/).some((w) => w.startsWith(q)) ? 60 : s.includes(q) ? 30 : 0;
+        return { l, score };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || a.l.localeCompare(b.l));
+    res.json(ranked.map((x) => x.l));
   } catch (e) { res.json([]); }
 });
 
