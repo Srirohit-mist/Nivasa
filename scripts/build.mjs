@@ -16,6 +16,7 @@ const result = await build({
   entryNames: 'assets/[name]-[hash]',
   assetNames: 'assets/[name]-[hash]',
   chunkNames: 'assets/[name]-[hash]',
+  publicPath: '/',
   splitting: true,
   format: 'esm',
   target: 'es2020',

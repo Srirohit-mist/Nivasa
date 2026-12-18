@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../state/AppContext.jsx';
 import { PHONE_RE } from '../lib/format.js';
 import { LegalModal } from './ui.jsx';
+import doorwayImg from '../assets/doorway.webp';
 
 export default function GoogleFinish() {
   const { pendingProfile, completeGoogleProfile, cancelGoogleProfile } = useApp();
@@ -48,9 +49,9 @@ export default function GoogleFinish() {
         <div className="auth-brand-inner">
           <div className="auth-logo">
             <div className="auth-logo-icon">
-              <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+              <img src={doorwayImg} alt="" className="brand-mark" />
             </div>
-            <span className="auth-logo-text">nivasa.</span>
+            <span className="auth-logo-text">nivasa<span className="brand-dot">.</span></span>
           </div>
           <div className="auth-hero-ey">A smarter way to find home</div>
           <div className="auth-hero-h">One last <em>step.</em></div>

@@ -4,6 +4,7 @@ import { sb } from '../lib/supabase.js';
 import { API_BASE } from '../lib/api.js';
 import { EMAIL_RE, PHONE_RE, PWD_RULES, isPwdValid } from '../lib/format.js';
 import { LegalModal } from './ui.jsx';
+import doorwayImg from '../assets/doorway.webp';
 
 const RULE_KEYS = ['len', 'upper', 'lower', 'digit', 'spec'];
 const STRENGTH_COLORS = ['#E55A2B', '#E55A2B', '#F59E0B', 'var(--sage)', 'var(--ok)'];
@@ -159,9 +160,9 @@ export default function AuthScreen() {
           <div className="auth-brand-top">
             <div className="auth-logo">
               <div className="auth-logo-icon">
-                <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+                <img src={doorwayImg} alt="" className="brand-mark" />
               </div>
-              <span className="auth-logo-text">nivasa.</span>
+              <span className="auth-logo-text">nivasa<span className="brand-dot">.</span></span>
             </div>
             {authOpen && (
               <button type="button" className="auth-back" onClick={closeAuth}>← Back to browsing</button>

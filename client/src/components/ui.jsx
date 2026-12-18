@@ -114,7 +114,7 @@ export function LegalModal({ kind, onClose }) {
       <div className="modal-sheet" style={{ maxHeight: '78dvh', overflow: 'auto', position: 'relative' }}>
         <button className="gallery-close" style={{ position: 'sticky', float: 'right', top: 0 }} onClick={onClose} aria-label="Close">✕</button>
         <div>
-          <h2 style={{ fontFamily: 'Fraunces, serif', margin: '8px 0 12px' }}>{isPrivacy ? 'Privacy Notice' : 'Terms & Conditions'}</h2>
+          <h2 style={{ fontFamily: "'Cormorant Garamond', Georgia, serif", margin: '8px 0 12px' }}>{isPrivacy ? 'Privacy Notice' : 'Terms & Conditions'}</h2>
           {isPrivacy ? (
             <>
               <p>We collect the account information, listing data, enquiries, chats, files and drafts you submit to provide Nivasa. Property workspace chats are visible only to the tenant and the landlord of that property. Condition reports, photos and videos are stored in a private bucket and shared with the current owner and future tenants as part of the property's condition history. Public listing photos may be visible with their listing.</p>

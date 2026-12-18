@@ -4,6 +4,7 @@ import { useApp } from '../state/AppContext.jsx';
 import { inr, stars, TI } from '../lib/format.js';
 import { Photo, Sparkline } from './ui.jsx';
 import PhotoViewer from './PhotoViewer.jsx';
+import doorwayImg from '../assets/doorway.webp';
 
 export default function PropertySheet() {
   const { id } = useParams();
@@ -169,7 +170,7 @@ export default function PropertySheet() {
             ))}
           </div>
           <button type="button" className="gallery-home" onClick={goHome} aria-label="Go to Home" title="Home">
-            <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="currentColor" /></svg>
+            <img src={doorwayImg} alt="" className="brand-mark" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           </button>
           <button type="button" className="gallery-close" onClick={close} aria-label="Back">✕</button>
           <button type="button" className="gallery-share" onClick={share} aria-label="Share">↑</button>

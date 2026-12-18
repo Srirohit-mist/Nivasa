@@ -22,84 +22,65 @@ import Admin from './pages/Admin.jsx';
 import { LandlordAdd, LandlordEnquiries, LandlordHome, LandlordListings, LandlordRent } from './pages/Landlord.jsx';
 import PropertySheet from './components/PropertySheet.jsx';
 import EnquiryModal from './components/EnquiryModal.jsx';
+import doorwayImg from './assets/doorway.webp';
 
+/* Cinematic entry: the vintage doorway is drawn in, lit, then its doors open
+   into warm ivory light before the app is revealed. Plays on a fresh open,
+   refresh or app launch — never on internal route changes. */
 function BrandSplash({ mode = 'launch', ready = true, onDone }) {
-  const [phase, setPhase] = useState('enter');
-  const [glideStyle, setGlideStyle] = useState(null);
-  const [irisVars, setIrisVars] = useState({ '--tx': '14%', '--ty': '10%' });
-  const logoRef = useRef(null);
+  const [phase, setPhase] = useState(1);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
+  const [reduce] = useState(() => (
+    typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ));
 
   useEffect(() => {
-    const t0 = requestAnimationFrame(() => setPhase('hold'));
-    return () => cancelAnimationFrame(t0);
-  }, []);
+    if (reduce) return undefined;
+    const times = mode === 'login' ? [380, 800, 1220] : [780, 1460, 2120];
+    const timers = [
+      setTimeout(() => setPhase(2), times[0]),
+      setTimeout(() => setPhase(3), times[1]),
+      setTimeout(() => setPhase(4), times[2]),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [mode, reduce]);
 
   useEffect(() => {
     if (!ready) return undefined;
-    const holdMs = mode === 'login' ? 720 : 880;
-    const t1 = setTimeout(() => {
-      const candidates = [...document.querySelectorAll('.logo-row, .nav-brand, .hdr-home-btn')];
-      const target = candidates.find((el) => {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      });
-      const rect = target?.getBoundingClientRect();
-      if (rect && rect.width > 0 && rect.height > 0) {
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dx = cx - (window.innerWidth / 2);
-        const dy = cy - (window.innerHeight / 2);
-        setIrisVars({ '--tx': `${Math.round(cx)}px`, '--ty': `${Math.round(cy)}px` });
-        setGlideStyle({
-          transform: `translate3d(calc(-50% + ${dx}px), calc(-50% + ${dy}px), 0) scale(1)`,
-        });
-      } else {
-        setIrisVars({ '--tx': '68px', '--ty': '62px' });
-        setGlideStyle({
-          transform: 'translate3d(calc(-50vw + 68px), calc(-50vh + 62px), 0) scale(1)',
-        });
-      }
-      setPhase('glide');
-    }, holdMs);
-
-    const t2 = setTimeout(() => setPhase('fade'), holdMs + 420);
-    const t3 = setTimeout(() => doneRef.current?.(), holdMs + 560);
-    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
-  }, [ready, mode]);
+    if (reduce) {
+      const t = setTimeout(() => doneRef.current?.(), 120);
+      return () => clearTimeout(t);
+    }
+    if (phase !== 4) return undefined;
+    const t = setTimeout(() => doneRef.current?.(), mode === 'login' ? 420 : 560);
+    return () => clearTimeout(t);
+  }, [ready, phase, mode, reduce]);
 
   return (
-    <div className={'launch-fx phase-' + phase} style={irisVars} aria-hidden="true">
-      <div className="launch-bg">
-        <div className="launch-orb orb-mint" />
-        <div className="launch-orb orb-gold" />
-        <div className="launch-grid-lines" />
-      </div>
-      <div className="launch-ring ring-outer" />
-      <div className="launch-ring ring-orbit" />
-      <div className="launch-ring ring-pulse" />
-      {mode === 'login' && <div className="launch-check">✓</div>}
-      <div
-        ref={logoRef}
-        className="launch-logo"
-        style={phase === 'glide' || phase === 'fade' ? glideStyle || undefined : undefined}
-      >
-        <div className="logo-icon launch-icon">
-          <span className="launch-shimmer" />
-          <svg width="20" height="20" viewBox="0 0 36 36" fill="none">
-            <path className="launch-house-stroke" d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" />
-            <path className="launch-house-fill" d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" />
-          </svg>
+    <div className={'cine-fx phase-' + phase + ' mode-' + mode + (reduce ? ' cine-static' : '')} aria-hidden="true">
+      <div className="cine-bg" />
+      <div className="cine-glow" />
+      <div className="cine-frame">
+        <svg className="cine-arch" viewBox="0 0 420 420" fill="none" aria-hidden="true">
+          <path className="cine-arch-line" d="M126 344V206a84 84 0 0 1 168 0v138" />
+          <path className="cine-arch-line delay" d="M104 344V206a106 106 0 0 1 212 0v138" />
+          <path className="cine-arch-base" d="M86 344h248M104 360h212" />
+          <path className="cine-arch-keystone" d="M196 122h28l-6 22h-16z" />
+        </svg>
+        <div className="cine-art">
+          <img src={doorwayImg} alt="" className="cine-doorway" draggable="false" />
+          <div className="cine-lantern" />
+          <div className="cine-doorway-light" />
+          <div className="cine-door cine-door-l" />
+          <div className="cine-door cine-door-r" />
         </div>
-        <span className="logo-text launch-text">
-          nivasa<span className="launch-dot">.</span>
-        </span>
+        <div className="cine-brand">
+          <div className="cine-word">nivasa<span className="cine-dot">.</span></div>
+          <div className="cine-tag">{mode === 'login' ? 'Welcome home' : 'A smarter way to find home'}</div>
+        </div>
       </div>
-      <div className="launch-caption">
-        <div className="launch-msg">{mode === 'login' ? 'Welcome home' : 'Apna ghar · Bilkul set hai'}</div>
-        <div className="launch-bar"><span className="launch-bar-fill" /></div>
-      </div>
+      <div className="cine-veil" />
     </div>
   );
 }

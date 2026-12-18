@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { pushBackHandler } from '../lib/backStack.js';
 import { Avatar } from './ui.jsx';
+import doorwayImg from '../assets/doorway.webp';
 
 const svgProps = {
   width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none',
@@ -132,9 +133,9 @@ export function TenantNav() {
         <div className="bottom-nav-inner">
           <button type="button" className="nav-brand" onClick={() => navigate('/discover')} aria-label="Nivasa Home">
             <span className="logo-icon nav-brand-ico">
-              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+              <img src={doorwayImg} alt="" className="brand-mark" />
             </span>
-            <span className="nav-brand-txt">nivasa.</span>
+            <span className="nav-brand-txt">nivasa<span className="brand-dot">.</span></span>
           </button>
           <div className="nav-links">
             <NavItem id="nav-home" active={is('/discover')} label="Discover" onClick={() => navigate('/discover')}>
@@ -225,10 +226,10 @@ export function LandlordNav() {
       <nav className="bottom-nav" id="landlord-nav">
         <div className="bottom-nav-inner">
           <button type="button" className="nav-brand" onClick={() => navigate('/landlord')} aria-label="Nivasa Landlord Home">
-            <span className="logo-icon nav-brand-ico" style={{ background: 'var(--forest)' }}>
-              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+            <span className="logo-icon nav-brand-ico">
+              <img src={doorwayImg} alt="" className="brand-mark" />
             </span>
-            <span className="nav-brand-txt">nivasa.</span>
+            <span className="nav-brand-txt">nivasa<span className="brand-dot">.</span></span>
           </button>
           <div className="nav-links">
             <NavItem id="nav-ll-home" active={is('/landlord')} label="Dashboard" onClick={() => navigate('/landlord')}>

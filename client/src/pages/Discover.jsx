@@ -7,6 +7,7 @@ import { Photo, Avatar } from '../components/ui.jsx';
 import desiVillaImg from '../assets/deals/desi-villa.jpg';
 import desiApartmentImg from '../assets/deals/desi-apartment.jpg';
 import desiFestiveImg from '../assets/deals/desi-festive.jpg';
+import doorwayImg from '../assets/doorway.webp';
 
 const DESI_PROMO_SLIDES = [
   {
@@ -217,13 +218,14 @@ export default function Discover({ splashBusy = false }) {
   return (
     <div id="view-home" className="view active">
       <div className="home-hdr">
+        <img src={doorwayImg} alt="" className="hero-doorway" aria-hidden="true" />
         <div className="hdr-inner">
           <div className="hdr-top">
             <button type="button" className="logo-row logo-home-btn" onClick={goHome} aria-label="Nivasa Home">
               <div className="logo-icon">
-                <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+                <img src={doorwayImg} alt="" className="brand-mark" />
               </div>
-              <span className="logo-text">nivasa.</span>
+              <span className="logo-text">nivasa<span className="brand-dot">.</span></span>
             </button>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
               {user ? (
