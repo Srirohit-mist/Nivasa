@@ -164,7 +164,9 @@ async function auth(req, res, next) {
   }
   const { data: profile } = await supa.from('profiles').select('*').eq('id', user.id).single();
   const isAdmin = meta.is_admin === true || ADMIN_EMAILS.includes(String(user.email || '').toLowerCase());
-  req.user = { id: user.id, email: user.email, ...(profile || {}), isAdmin, banned: false };
+  const avatarUrl = user.user_metadata?.avatar_url || null;
+  req.userMeta = user.user_metadata || {};
+  req.user = { id: user.id, email: user.email, ...(profile || {}), avatarUrl, isAdmin, banned: false };
   next();
 }
 
@@ -193,23 +195,36 @@ app.get('/api/profile', auth, async (req, res) => {
   res.json({ user: req.user });
 });
 
-// POST /api/profile — create or update profile (called after signup/OAuth)
+// POST /api/profile — create or update profile (called after signup/OAuth or PFP/details edit)
 app.post('/api/profile', auth, async (req, res) => {
   try {
-    const { name, phone, role, termsAccepted, privacyAccepted } = req.body || {};
+    const { name, phone, role, termsAccepted, privacyAccepted, avatarUrl } = req.body || {};
     if (role != null && role !== '' && !['tenant','landlord'].includes(role)) return res.status(400).json({ error: 'Role must be tenant or landlord.' });
     const startRole = role || req.user.role || 'tenant';
+    const nextName = name !== undefined ? ((name || '').trim() || req.user.email.split('@')[0]) : (req.user.name || req.user.email.split('@')[0]);
+    const nextPhone = phone !== undefined ? (phone || '').replace(/\D/g, '') : (req.user.phone || '');
     const { data, error } = await supa.from('profiles').upsert({
       id: req.user.id,
-      name: (name || '').trim() || req.user.email.split('@')[0],
-      phone: (phone || '').replace(/\D/g, ''),
+      name: nextName,
+      phone: nextPhone,
       role: startRole,
       terms_accepted_at: termsAccepted ? new Date().toISOString() : req.user.terms_accepted_at || null,
       privacy_accepted_at: privacyAccepted ? new Date().toISOString() : req.user.privacy_accepted_at || null,
     }, { onConflict: 'id' }).select().single();
     if (error) throw error;
+
+    let nextAvatarUrl = req.user.avatarUrl || null;
+    if (avatarUrl !== undefined) {
+      const cleanAvatar = avatarUrl ? String(avatarUrl).trim().slice(0, 1200) : null;
+      const { error: metaErr } = await supa.auth.admin.updateUserById(req.user.id, {
+        user_metadata: { ...(req.userMeta || {}), avatar_url: cleanAvatar },
+      });
+      if (metaErr) throw metaErr;
+      nextAvatarUrl = cleanAvatar;
+    }
+
     await broadcastChange({ kind: 'admin', action: 'profile_updated', userId: req.user.id });
-    res.json({ user: { id: req.user.id, email: req.user.email, ...data, isAdmin: !!req.user.isAdmin, banned: false } });
+    res.json({ user: { id: req.user.id, email: req.user.email, ...data, avatarUrl: nextAvatarUrl, isAdmin: !!req.user.isAdmin, banned: false } });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

@@ -174,6 +174,19 @@ export function AppProvider({ children }) {
     setAuthOpen(false);
   }, []);
 
+  const updateUserProfile = useCallback(async (patch) => {
+    const res = await api('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    if (res?.user) {
+      userRef.current = res.user;
+      setUser(res.user);
+    }
+    return res?.user || null;
+  }, []);
+
   const remember = useCallback((items) => {
     const arr = Array.isArray(items) ? items : [items];
     const next = new Map(knownRef.current);
@@ -728,7 +741,7 @@ export function AppProvider({ children }) {
   }, []);
 
   const value = useMemo(() => ({
-    user, token, authLoading, login, register, logout,
+    user, token, authLoading, login, register, logout, updateUserProfile,
     mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     authOpen, openAuth, closeAuth,
@@ -741,7 +754,7 @@ export function AppProvider({ children }) {
     lastEvent, workspaceTick, adminTick, toast, showToast,
     API_BASE,
   }), [
-    user, token, authLoading, login, register, logout,
+    user, token, authLoading, login, register, logout, updateUserProfile,
     mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     authOpen, openAuth, closeAuth,

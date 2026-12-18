@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { pushBackHandler } from '../lib/backStack.js';
+import { Avatar } from './ui.jsx';
 
 const svgProps = {
   width: 20, height: 20, viewBox: '0 0 24 24', fill: 'none',
@@ -80,8 +81,9 @@ export function TenantNav() {
     else showToast('Logout cancelled');
   };
 
-  const moreActive = is('/match') || is('/workspace') || is('/split') || is('/admin');
+  const moreActive = is('/workspace') || is('/split') || is('/admin') || is('/profile');
   const moreItems = [
+    { key: 'profile', label: user ? (user.name || 'Profile') : 'Profile', sub: user ? `${saved.size} saved · View details & photo` : 'Log in to save homes & upload photo', icon: ICONS.profile, onClick: () => navigate('/profile') },
     ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
     { key: 'landlord', label: 'Switch to Landlord', sub: 'List properties and manage enquiries', icon: ICONS.switchMode, onClick: () => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); } },
     { key: 'match', label: 'Perfect match', sub: 'AI picks homes for your budget', icon: ICONS.match, onClick: () => navigate('/match') },
@@ -91,6 +93,11 @@ export function TenantNav() {
       ? { key: 'logout', label: 'Log out', icon: ICONS.logout, danger: true, onClick: onLogout }
       : { key: 'login', label: 'Log in / Sign up', sub: 'Enquire, save and list homes', icon: ICONS.login, onClick: () => openAuth() },
   ];
+
+  const onProfileClick = () => {
+    if (!user) { openAuth('/profile'); return; }
+    navigate('/profile');
+  };
 
   return (
     <>
@@ -109,7 +116,7 @@ export function TenantNav() {
             <NavItem id="nav-map" active={is('/map')} label="Map" onClick={() => navigate('/map')}>
               <svg {...svgProps}><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></svg>
             </NavItem>
-            <NavItem id="nav-match-desk" active={is('/match')} label="Match" onClick={() => navigate('/match')}>
+            <NavItem id="nav-match" active={is('/match')} label="Match" onClick={() => navigate('/match')}>
               {ICONS.match}
             </NavItem>
             <NavItem id="nav-compare" active={is('/compare')} badge={picked.size || ''} label="Compare" onClick={() => navigate('/compare')}>
@@ -120,9 +127,6 @@ export function TenantNav() {
             </NavItem>
             <NavItem id="nav-split-desk" active={is('/split')} label="Split" onClick={() => navigate('/split')}>
               {ICONS.split}
-            </NavItem>
-            <NavItem id="nav-profile" active={is('/profile')} badge={saved.size || ''} label="Profile" onClick={() => navigate('/profile')}>
-              <svg {...svgProps}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
             </NavItem>
             <NavItem id="nav-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
               {ICONS.menu}
@@ -146,6 +150,17 @@ export function TenantNav() {
             ) : (
               <button type="button" className="nav-capsule solid" onClick={() => openAuth()}>Log in</button>
             )}
+            <button
+              type="button"
+              id="nav-profile-right"
+              className={'nav-avatar-btn' + (is('/profile') ? ' active' : '')}
+              onClick={onProfileClick}
+              aria-label="Profile"
+              title={user ? `${user.name || 'Profile'} — View profile` : 'Profile & Sign in'}
+            >
+              <Avatar user={user} className="avatar-circle nav-avatar-img" />
+              {saved.size > 0 && <span className="nav-avatar-dot">{saved.size}</span>}
+            </button>
           </div>
         </div>
       </nav>
@@ -221,6 +236,16 @@ export function LandlordNav() {
               Tenant
             </button>
             <button type="button" className="nav-capsule" onClick={onLogout}>Log out</button>
+            <button
+              type="button"
+              id="nav-ll-profile-right"
+              className={'nav-avatar-btn' + (is('/profile') ? ' active' : '')}
+              onClick={() => navigate('/profile')}
+              aria-label="Profile"
+              title={user ? `${user.name || 'Profile'} — View profile` : 'Profile'}
+            >
+              <Avatar user={user} className="avatar-circle nav-avatar-img" />
+            </button>
           </div>
         </div>
       </nav>

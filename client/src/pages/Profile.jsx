@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
-import { inr, TI } from '../lib/format.js';
-import { DigiLocker, Photo } from '../components/ui.jsx';
+import { api } from '../lib/api.js';
+import { sb } from '../lib/supabase.js';
+import { inr, PHONE_RE, TI } from '../lib/format.js';
+import { Avatar, DigiLocker, Photo } from '../components/ui.jsx';
 
 function MiniCard({ l, onOpen }) {
   return (
@@ -29,13 +31,23 @@ function StatusBadge({ status }) {
 export default function Profile() {
   const {
     user, known, saved, recent, enquiries, prefs, setPref,
-    addRecent, refreshMyEnquiries, logout, showToast, mode, switchMode, llListings,
+    addRecent, refreshMyEnquiries, logout, showToast, mode, switchMode, llListings, updateUserProfile,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [digi, setDigi] = useState(false);
+  const [uploadingPfp, setUploadingPfp] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+  const pfpInputRef = useRef(null);
 
   useEffect(() => { window.scrollTo(0, 0); refreshMyEnquiries(); }, [refreshMyEnquiries]);
+  useEffect(() => {
+    setEditName(user?.name || '');
+    setEditPhone(user?.phone || '');
+  }, [user]);
 
   const openProperty = (id) => {
     addRecent(id);
@@ -47,6 +59,71 @@ export default function Profile() {
     else showToast('Logout cancelled');
   };
 
+  const onPickAvatar = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.type)) {
+      showToast('Please select a JPG, PNG, WebP or GIF image');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      showToast('Photo must be under 10 MB');
+      return;
+    }
+    setUploadingPfp(true);
+    try {
+      const sign = await api('/api/upload/sign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name || 'avatar.jpg', folder: 'avatars', bytes: file.size }),
+      });
+      const { error } = await sb.storage.from(sign.bucket).uploadToSignedUrl(sign.path, sign.token, file, { contentType: sign.mime });
+      if (error) throw new Error(error.message || 'Upload failed');
+      await updateUserProfile({ avatarUrl: sign.url });
+      showToast('✓ Profile picture updated');
+    } catch (err) {
+      showToast(err.message || 'Could not upload profile picture');
+    } finally {
+      setUploadingPfp(false);
+    }
+  };
+
+  const onRemoveAvatar = async () => {
+    if (!user?.avatarUrl || uploadingPfp) return;
+    setUploadingPfp(true);
+    try {
+      await updateUserProfile({ avatarUrl: null });
+      showToast('Profile picture removed');
+    } catch (err) {
+      showToast(err.message || 'Could not remove photo');
+    } finally {
+      setUploadingPfp(false);
+    }
+  };
+
+  const onSaveDetails = async (ev) => {
+    ev.preventDefault();
+    const cleanName = editName.trim();
+    const cleanPhone = editPhone.trim();
+    if (!cleanName) { showToast('Enter your name'); return; }
+    if (cleanPhone && !PHONE_RE.test(cleanPhone)) { showToast('Enter a valid 10-digit Indian phone number'); return; }
+    setSavingEdit(true);
+    try {
+      await updateUserProfile({ name: cleanName, phone: cleanPhone });
+      setEditing(false);
+      showToast('✓ Profile details saved');
+    } catch (err) {
+      showToast(err.message || 'Could not save details');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const memberSince = user?.created_at
+    ? new Date(user.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+    : '—';
+
   const savedItems = [...saved].map((id) => known.get(id)).filter(Boolean);
   const recentItems = recent.map((id) => known.get(id)).filter(Boolean);
 
@@ -54,23 +131,137 @@ export default function Profile() {
     <div id="view-profile" className="view active">
       <div className="prof-hdr">
         <div className="hdr-inner">
-          <div className="prof-hdr-top" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <button type="button" className="hdr-home-btn" onClick={() => navigate('/discover')} aria-label="Go to Home" title="Home">
-              <svg width="16" height="16" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
-            </button>
+          <div className="prof-hdr-top" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span className="hdr-page-badge" aria-hidden="true">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+              </span>
+              <div className="tab-ey" style={{ marginBottom: 0 }}>Account · Profile</div>
+            </div>
             <button type="button" className="hdr-capsule" onClick={confirmLogout}>
               <span>Log out</span>
             </button>
           </div>
-          <div className="prof-avatar">👤</div>
-          <div className="prof-name" id="profName">{user?.name || '—'}</div>
-          <div className="prof-sub" id="profEmail">{user?.email || '—'}</div>
-          <div className="prof-stats">
-            <div className="pstat"><div className="pstat-n" id="p-saved-cnt">{savedItems.length}</div><div className="pstat-l">Saved</div></div>
-            <div className="pstat"><div className="pstat-n" id="p-recent-cnt">{recentItems.length}</div><div className="pstat-l">Viewed</div></div>
-            <div className="pstat"><div className="pstat-n" id="p-enq-cnt">{enquiries.length}</div><div className="pstat-l">Enquiries</div></div>
+
+          <div className="prof-hdr-grid">
+            <div className="prof-hdr-main">
+              <div className="prof-name" id="profName">{user?.name || '—'}</div>
+              <div className="prof-sub" id="profEmail">{user?.email || '—'}</div>
+              <div className="prof-chips-row">
+                <span className="prof-role-pill">{mode === 'landlord' ? 'Landlord Mode' : 'Tenant Mode'}</span>
+                {user?.isAdmin && <span className="prof-role-pill gold">Admin</span>}
+                {user?.phone && <span className="prof-role-pill">{user.phone}</span>}
+              </div>
+              <div className="prof-stats">
+                <div className="pstat"><div className="pstat-n" id="p-saved-cnt">{savedItems.length}</div><div className="pstat-l">Saved</div></div>
+                <div className="pstat"><div className="pstat-n" id="p-recent-cnt">{recentItems.length}</div><div className="pstat-l">Viewed</div></div>
+                <div className="pstat"><div className="pstat-n" id="p-enq-cnt">{enquiries.length}</div><div className="pstat-l">Enquiries</div></div>
+              </div>
+            </div>
+
+            <div className="prof-pfp-col">
+              <input
+                ref={pfpInputRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={onPickAvatar}
+              />
+              <button
+                type="button"
+                className="prof-pfp-btn"
+                onClick={() => !uploadingPfp && pfpInputRef.current?.click()}
+                disabled={uploadingPfp}
+                title={user?.avatarUrl ? 'Change profile picture' : 'Add profile picture'}
+                aria-label="Upload profile picture"
+              >
+                <Avatar user={user} className="avatar-circle prof-pfp-img" />
+                <span className="prof-pfp-cam">{uploadingPfp ? '…' : '📷'}</span>
+              </button>
+              <div className="prof-pfp-actions">
+                <button
+                  type="button"
+                  className="prof-pfp-link"
+                  onClick={() => !uploadingPfp && pfpInputRef.current?.click()}
+                  disabled={uploadingPfp}
+                >
+                  {uploadingPfp ? 'Uploading…' : user?.avatarUrl ? 'Change PFP' : 'Add PFP'}
+                </button>
+                {user?.avatarUrl && (
+                  <button
+                    type="button"
+                    className="prof-pfp-link subtle"
+                    onClick={onRemoveAvatar}
+                    disabled={uploadingPfp}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         </div>
+      </div>
+
+      <div className="section-box prof-box" id="profDetailsCard">
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 }}>
+          <div className="sb-title" style={{ marginBottom: 0 }}>👤 Account details</div>
+          <button
+            type="button"
+            className="prof-edit-btn"
+            onClick={() => setEditing((v) => !v)}
+          >
+            {editing ? 'Cancel' : 'Edit details'}
+          </button>
+        </div>
+
+        {!editing ? (
+          <div className="prof-details-grid">
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Full name</span>
+              <span className="prof-detail-v">{user?.name || '—'}</span>
+            </div>
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Email</span>
+              <span className="prof-detail-v">{user?.email || '—'}</span>
+            </div>
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Phone</span>
+              <span className="prof-detail-v">{user?.phone || 'Not added'}</span>
+            </div>
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Account type</span>
+              <span className="prof-detail-v" style={{ textTransform: 'capitalize' }}>
+                {user?.role || mode}{user?.isAdmin ? ' · Admin' : ''}
+              </span>
+            </div>
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Active mode</span>
+              <span className="prof-detail-v" style={{ textTransform: 'capitalize' }}>{mode}</span>
+            </div>
+            <div className="prof-detail-row">
+              <span className="prof-detail-k">Member since</span>
+              <span className="prof-detail-v">{memberSince}</span>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={onSaveDetails}>
+            <div className="f-group">
+              <label className="f-label">Full name</label>
+              <input className="f-input" value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="Your name" required />
+            </div>
+            <div className="f-group" style={{ marginBottom: 12 }}>
+              <label className="f-label">Phone number</label>
+              <input className="f-input" value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="10-digit mobile number" inputMode="tel" />
+            </div>
+            <button type="submit" className="btn-primary" disabled={savingEdit}>
+              {savingEdit ? 'Saving…' : 'Save details'}
+            </button>
+          </form>
+        )}
       </div>
 
       <div className="section-box prof-box" id="modeCard">

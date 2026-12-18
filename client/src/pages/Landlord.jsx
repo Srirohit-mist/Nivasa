@@ -4,7 +4,7 @@ import { useApp } from '../state/AppContext.jsx';
 import { api, apij } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
 import { inr, TI, PHONE_RE, digits } from '../lib/format.js';
-import { DigiLocker, Modal, Photo } from '../components/ui.jsx';
+import { DigiLocker, Modal, Photo, Avatar } from '../components/ui.jsx';
 
 const COMMON_AMENITIES = [
   'WiFi', 'Parking', 'AC', 'Lift', 'Gym', 'Pool',
@@ -103,6 +103,15 @@ export function LandlordHome() {
           <div className="hdr-actions-mob" style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
             <button type="button" className="hdr-capsule" onClick={confirmLogout}>
               <span>Log out</span>
+            </button>
+            <button
+              type="button"
+              className="hdr-avatar-btn"
+              onClick={() => navigate('/profile')}
+              aria-label="Open profile"
+              title={user ? `${user.name || 'Profile'} — View profile` : 'Profile'}
+            >
+              <Avatar user={user} className="avatar-circle hdr-avatar-img" />
             </button>
           </div>
         </div>

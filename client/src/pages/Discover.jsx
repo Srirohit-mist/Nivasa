@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp, filterCount } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { inr, stars, TI } from '../lib/format.js';
-import { Photo } from '../components/ui.jsx';
+import { Photo, Avatar } from '../components/ui.jsx';
 
 const SORTS = [
   { key: '', label: '✨ Recommended' },
@@ -141,6 +141,15 @@ export default function Discover() {
                   <span>Log in</span>
                 </button>
               )}
+              <button
+                type="button"
+                className="hdr-avatar-btn"
+                onClick={() => (user ? navigate('/profile') : openAuth('/profile'))}
+                aria-label="Open profile"
+                title={user ? `${user.name || 'Profile'} — View profile` : 'Sign in & Profile'}
+              >
+                <Avatar user={user} className="avatar-circle hdr-avatar-img" />
+              </button>
             </div>
           </div>
           <div className="hero-ey">A smarter way to find home</div>
