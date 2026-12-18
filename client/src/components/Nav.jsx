@@ -16,6 +16,7 @@ const ICONS = {
   menu: <svg {...svgProps}><line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" /></svg>,
   logout: <svg {...svgProps}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>,
   login: <svg {...svgProps}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /><polyline points="10 17 15 12 10 7" /><line x1="15" y1="12" x2="3" y2="12" /></svg>,
+  admin: <svg {...svgProps}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></svg>,
 };
 
 function NavItem({ id, active, badge, label, onClick, children, labelStyle }) {
@@ -78,8 +79,9 @@ export function TenantNav() {
     else showToast('Logout cancelled');
   };
 
-  const moreActive = is('/match') || is('/workspace') || is('/split');
+  const moreActive = is('/match') || is('/workspace') || is('/split') || is('/admin');
   const moreItems = [
+    ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
     { key: 'match', label: 'Perfect match', sub: 'AI picks homes for your budget', icon: ICONS.match, onClick: () => navigate('/match') },
     { key: 'workspace', label: 'Workspace', sub: 'Chats, notices and condition reports', icon: ICONS.workspace, onClick: () => navigate('/workspace') },
     { key: 'split', label: 'Rent split', sub: 'Split bills with roommates', icon: ICONS.split, onClick: () => navigate('/split') },
@@ -113,7 +115,7 @@ export function TenantNav() {
 }
 
 export function LandlordNav() {
-  const { llEnquiries, logout, showToast } = useApp();
+  const { user, llEnquiries, logout, showToast } = useApp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -127,8 +129,9 @@ export function LandlordNav() {
     else showToast('Logout cancelled');
   };
 
-  const moreActive = is('/landlord/workspace') || is('/landlord/rent');
+  const moreActive = is('/landlord/workspace') || is('/landlord/rent') || is('/admin');
   const moreItems = [
+    ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
     { key: 'workspace', label: 'Workspace', sub: 'Tenant chats and condition reports', icon: ICONS.workspace, onClick: () => navigate('/landlord/workspace') },
     { key: 'rent', label: 'Rent records', sub: 'Expected monthly income', icon: ICONS.rent, onClick: () => navigate('/landlord/rent') },
     { key: 'logout', label: 'Log out', icon: ICONS.logout, danger: true, onClick: onLogout },

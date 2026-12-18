@@ -4,6 +4,7 @@ import { useApp } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
 import { Modal } from '../components/ui.jsx';
+import PhotoViewer from '../components/PhotoViewer.jsx';
 import { inr } from '../lib/format.js';
 
 const NOTICE_TYPES = [
@@ -47,7 +48,7 @@ function fmtTime(value) {
   } catch { return ''; }
 }
 
-function MediaItem({ item, className = 'ws-media' }) {
+function MediaItem({ item, className = 'ws-media', onOpenImage }) {
   if (!item || !item.url) {
     return <span className="ws-file">{item?.filename || 'File not available'}</span>;
   }
@@ -56,6 +57,18 @@ function MediaItem({ item, className = 'ws-media' }) {
     return <video className={className} src={item.url} controls playsInline preload="metadata" />;
   }
   if (mime.startsWith('image/')) {
+    if (onOpenImage) {
+      return (
+        <button
+          type="button"
+          onClick={() => onOpenImage(item.url, item.filename || 'Attachment')}
+          style={{ border: 'none', background: 'none', padding: 0, cursor: 'zoom-in', display: 'block' }}
+          aria-label="View full screen image"
+        >
+          <img className={className} src={item.url} alt={item.filename || 'Attachment'} loading="lazy" />
+        </button>
+      );
+    }
     return (
       <a href={item.url} target="_blank" rel="noopener noreferrer">
         <img className={className} src={item.url} alt={item.filename || 'Attachment'} loading="lazy" />
@@ -123,6 +136,8 @@ export default function Workspace() {
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [notice, setNotice] = useState(null);
   const [postingNotice, setPostingNotice] = useState(false);
+  const [viewer, setViewer] = useState(null);
+  const prevThreadRef = useRef(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
@@ -139,8 +154,7 @@ export default function Workspace() {
     }
   }, [role]);
 
-  useEffect(() => { loadOverview(); }, [loadOverview]);
-  useEffect(() => { loadOverview(); }, [workspaceTick, loadOverview]);
+  useEffect(() => { loadOverview(); }, [loadOverview, workspaceTick]);
 
   useEffect(() => {
     if (role === 'landlord') {
@@ -170,21 +184,26 @@ export default function Workspace() {
     ? (propThreads.find((t) => t.id === threadId) || propThreads[0] || null)
     : (threads.find((t) => t.id === threadId) || null);
 
-  const loadDetail = useCallback(async (id) => {
+  const loadDetail = useCallback(async (id, silent = false) => {
     if (!id) { setDetail(null); return; }
-    setDetailLoading(true);
+    if (!silent) setDetailLoading(true);
     try {
       const d = await api('/api/workspace/' + id);
       setDetail(d);
       setErr('');
     } catch (e) {
-      setErr(e.message);
+      if (!silent) setErr(e.message);
     } finally {
-      setDetailLoading(false);
+      if (!silent) setDetailLoading(false);
     }
   }, []);
 
-  useEffect(() => { loadDetail(selectedThread?.id); }, [selectedThread?.id, workspaceTick, loadDetail]);
+  useEffect(() => {
+    const id = selectedThread?.id;
+    const isSame = id && prevThreadRef.current === id;
+    prevThreadRef.current = id || null;
+    loadDetail(id, Boolean(isSame));
+  }, [selectedThread?.id, workspaceTick, loadDetail]);
 
   useEffect(() => {
     if (detail?.thread?.id) {
@@ -197,9 +216,9 @@ export default function Workspace() {
     const wake = () => {
       if (document.visibilityState !== 'visible') return;
       loadOverview();
-      if (selectedThread?.id) loadDetail(selectedThread.id);
+      if (selectedThread?.id) loadDetail(selectedThread.id, true);
     };
-    const poll = setInterval(wake, 12000);
+    const poll = setInterval(wake, 25000);
     document.addEventListener('visibilitychange', wake);
     return () => { clearInterval(poll); document.removeEventListener('visibilitychange', wake); };
   }, [loadOverview, loadDetail, selectedThread?.id]);
@@ -431,7 +450,13 @@ export default function Workspace() {
                           {m.body ? <div className="ws-msg-body">{m.body}</div> : null}
                           {m.media?.length ? (
                             <div className="ws-msg-media">
-                              {m.media.map((item, i) => <MediaItem key={i} item={item} />)}
+                              {m.media.map((item, i) => (
+                                <MediaItem
+                                  key={i}
+                                  item={item}
+                                  onOpenImage={(url, title) => setViewer({ photos: [url], title })}
+                                />
+                              ))}
                             </div>
                           ) : null}
                           <div className="ws-terms-inline">Shared for this property's condition history — visible to the owner and future tenants.</div>
@@ -505,7 +530,13 @@ export default function Workspace() {
                     <div className="ws-report-desc">{r.description}</div>
                     {r.evidence?.length > 0 && (
                       <div className="ws-evidence">
-                        {r.evidence.map((item, i) => <MediaItem key={i} item={item} />)}
+                        {r.evidence.map((item, i) => (
+                          <MediaItem
+                            key={i}
+                            item={item}
+                            onOpenImage={(url, title) => setViewer({ photos: [url], title })}
+                          />
+                        ))}
                       </div>
                     )}
                   </div>
@@ -568,6 +599,12 @@ export default function Workspace() {
           </div>
         </Modal>
       )}
+      <PhotoViewer
+        photos={viewer?.photos || []}
+        index={viewer ? 0 : null}
+        title={viewer?.title || ''}
+        onClose={() => setViewer(null)}
+      />
     </div>
   );
 }

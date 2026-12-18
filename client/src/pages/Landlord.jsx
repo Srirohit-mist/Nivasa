@@ -4,7 +4,62 @@ import { useApp } from '../state/AppContext.jsx';
 import { api, apij } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
 import { inr, TI, PHONE_RE, digits } from '../lib/format.js';
-import { DigiLocker, Photo } from '../components/ui.jsx';
+import { DigiLocker, Modal, Photo } from '../components/ui.jsx';
+
+const COMMON_AMENITIES = [
+  'WiFi', 'Parking', 'AC', 'Lift', 'Gym', 'Pool',
+  'Power Backup', '24x7 Security', 'Water Supply', 'Washing Machine',
+  'Modular Kitchen', 'Balcony', 'Meals', 'Pet Friendly', 'CCTV', 'Gated Society',
+];
+const FACING_OPTS = ['', 'East', 'North', 'North-East', 'West', 'South', 'North-West', 'South-East', 'South-West'];
+
+function AmenityPicker({ selected = [], onChange }) {
+  const [custom, setCustom] = useState('');
+  const toggle = (item) => {
+    const exists = selected.includes(item);
+    onChange(exists ? selected.filter((x) => x !== item) : [...selected, item]);
+  };
+  const addCustom = () => {
+    const clean = custom.trim();
+    if (!clean) return;
+    if (!selected.some((x) => x.toLowerCase() === clean.toLowerCase())) {
+      onChange([...selected, clean]);
+    }
+    setCustom('');
+  };
+  const extra = selected.filter((x) => !COMMON_AMENITIES.includes(x));
+  return (
+    <div>
+      <div className="amen-picker">
+        {[...COMMON_AMENITIES, ...extra].map((item) => {
+          const active = selected.includes(item);
+          return (
+            <button
+              type="button"
+              key={item}
+              className={'amen-chip' + (active ? ' active' : '')}
+              onClick={() => toggle(item)}
+            >
+              {active ? '✓ ' : '+ '}
+              {item}
+            </button>
+          );
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+        <input
+          className="f-input"
+          style={{ flex: 1 }}
+          placeholder="Add custom amenity (e.g. EV Charging)"
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustom(); } }}
+        />
+        <button type="button" className="btn-ghost" style={{ width: 'auto', padding: '0 14px' }} onClick={addCustom}>Add</button>
+      </div>
+    </div>
+  );
+}
 
 function QuickAction({ icon, label, onClick }) {
   return (
@@ -46,6 +101,12 @@ export function LandlordHome() {
             <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Hello,<br /><strong>{user?.name || 'Landlord'}</strong></div>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {user?.isAdmin && (
+              <button
+                type="button" onClick={() => navigate('/admin')}
+                style={{ background: 'rgba(192,155,64,.28)', border: '1.5px solid rgba(192,155,64,.6)', borderRadius: 12, padding: '9px 11px', color: 'var(--cream)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', whiteSpace: 'nowrap' }}
+              >🛡️ Admin</button>
+            )}
             <button
               type="button" onClick={() => switchMode('tenant')} id="modeSwitchTenant"
               title="Switch to tenant mode"
@@ -104,8 +165,11 @@ export function LandlordHome() {
 }
 
 export function LandlordListings() {
-  const { llListings, llEnquiries, refreshLL, showToast } = useApp();
+  const { llListings, llEnquiries, refreshLL, refreshListings, showToast } = useApp();
   const navigate = useNavigate();
+  const [busyId, setBusyId] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
 
@@ -115,8 +179,67 @@ export function LandlordListings() {
       await api('/api/listings/' + l.id, { method: 'DELETE' });
       showToast('🗑 Listing deleted');
       refreshLL(true);
+      refreshListings(true);
     } catch (e) {
       showToast('Delete failed: ' + e.message);
+    }
+  };
+
+  const updateBooking = async (l, action) => {
+    setBusyId(l.id);
+    try {
+      const updated = await apij(`/api/listings/${l.id}/booking`, { action }, 'PATCH');
+      showToast(
+        updated.isBooked
+          ? '🔒 Marked booked — hidden from tenant search'
+          : `✅ ${updated.availableUnits} of ${updated.unitsTotal} home${updated.unitsTotal > 1 ? 's' : ''} available`,
+      );
+      await Promise.all([refreshLL(true), refreshListings(true)]);
+    } catch (e) {
+      showToast('Booking update failed: ' + e.message);
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const openEdit = (l) => {
+    setEditing({
+      id: l.id,
+      title: l.title || '',
+      rent: l.rent ?? '',
+      unitsTotal: l.unitsTotal || 1,
+      floor: l.floor ?? '',
+      totalFloors: l.totalFloors ?? '',
+      ageYears: l.ageYears ?? '',
+      facing: l.facing || '',
+      amenities: Array.isArray(l.amenities) ? l.amenities : [],
+      description: l.description || '',
+    });
+  };
+
+  const saveEdit = async (e) => {
+    e.preventDefault();
+    if (!editing || savingEdit) return;
+    setSavingEdit(true);
+    try {
+      await apij(`/api/listings/${editing.id}`, {
+        title: editing.title,
+        rent: +editing.rent || 0,
+        unitsTotal: Math.max(1, Math.trunc(+editing.unitsTotal) || 1),
+        floor: editing.floor === '' ? null : +editing.floor,
+        totalFloors: editing.totalFloors === '' ? null : +editing.totalFloors,
+        ageYears: editing.ageYears === '' ? null : +editing.ageYears,
+        facing: editing.facing,
+        amenities: editing.amenities,
+        description: editing.description,
+      }, 'PATCH');
+      showToast('✅ Listing updated');
+      setEditing(null);
+      await Promise.all([refreshLL(true), refreshListings(true)]);
+    } catch (e2) {
+      showToast('Save failed: ' + e2.message);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -143,6 +266,8 @@ export function LandlordListings() {
             </div>
           ) : llListings.map((l) => {
             const inqCount = llEnquiries.filter((e) => e.listingId === l.id).length;
+            const total = l.unitsTotal || 1;
+            const free = l.availableUnits ?? Math.max(0, total - (l.unitsBooked || 0));
             return (
               <div className="ll-listing-card" key={l.id}>
                 <div className="ll-listing-thumb">{TI[l.type] || '🏠'}<Photo src={l.photoUrls && l.photoUrls[0]} alt={l.title} /></div>
@@ -150,8 +275,44 @@ export function LandlordListings() {
                   <div className="ll-listing-title">{l.title}</div>
                   <div className="ll-listing-loc">📍 {l.locality} · {l.bhk} BHK · {l.furnishing}</div>
                   <div className="ll-listing-price">{inr(l.rent)}/mo</div>
-                  {inqCount > 0 && <div style={{ fontSize: 11, color: 'var(--sage)', fontWeight: 600, marginTop: 2 }}>📬 {inqCount} enquir{inqCount > 1 ? 'ies' : 'y'} received</div>}
-                  <div className="ll-listing-actions">
+                  <div style={{ marginTop: 4, display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                    <span
+                      style={{
+                        fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20,
+                        background: l.isBooked ? 'var(--err-bg)' : 'var(--ok-bg)',
+                        color: l.isBooked ? 'var(--err)' : 'var(--ok)',
+                      }}
+                    >
+                      {l.isBooked
+                        ? '🔒 Booked out · Hidden from search'
+                        : (total > 1 ? `✅ ${free} of ${total} homes free` : '✅ Available')}
+                    </span>
+                    {inqCount > 0 && <span style={{ fontSize: 11, color: 'var(--sage)', fontWeight: 600 }}>📬 {inqCount} enquir{inqCount > 1 ? 'ies' : 'y'}</span>}
+                  </div>
+                  <div className="ll-listing-actions" style={{ flexWrap: 'wrap' }}>
+                    {!l.isBooked && (
+                      <button
+                        type="button"
+                        className="ll-btn-sm"
+                        style={{ background: '#fef3c7', color: '#92400e' }}
+                        disabled={busyId === l.id}
+                        onClick={() => updateBooking(l, 'book')}
+                      >
+                        🔒 {total > 1 ? 'Book 1 home' : 'Mark booked'}
+                      </button>
+                    )}
+                    {(l.unitsBooked || 0) > 0 && (
+                      <button
+                        type="button"
+                        className="ll-btn-sm"
+                        style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}
+                        disabled={busyId === l.id}
+                        onClick={() => updateBooking(l, 'release')}
+                      >
+                        🔓 {total > 1 ? 'Free 1 home' : 'Mark available'}
+                      </button>
+                    )}
+                    <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => openEdit(l)}>✏️ Edit</button>
                     <button type="button" className="ll-btn-sm ll-btn-edit" onClick={() => navigate('/landlord/enquiries')}>📬 Enquiries</button>
                     <button type="button" className="ll-btn-sm ll-btn-del" onClick={() => removeListing(l)}>🗑 Delete</button>
                   </div>
@@ -161,25 +322,64 @@ export function LandlordListings() {
           })}
         </div>
       </div>
+
+      {editing && (
+        <Modal onClose={() => setEditing(null)}>
+          <form onSubmit={saveEdit}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <div style={{ fontFamily: "'Fraunces',serif", fontSize: 18, fontWeight: 600, color: 'var(--forest)' }}>Edit listing</div>
+              <button type="button" className="gallery-close" style={{ position: 'static' }} onClick={() => setEditing(null)}>✕</button>
+            </div>
+            <div className="f-group"><div className="f-label">Title</div><input className="f-input" value={editing.title} onChange={(e) => setEditing((x) => ({ ...x, title: e.target.value }))} /></div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+              <div className="f-group"><div className="f-label">Rent (₹)</div><input className="f-input" type="number" value={editing.rent} onChange={(e) => setEditing((x) => ({ ...x, rent: e.target.value }))} /></div>
+              <div className="f-group"><div className="f-label">Total homes</div><input className="f-input" type="number" min="1" max="500" value={editing.unitsTotal} onChange={(e) => setEditing((x) => ({ ...x, unitsTotal: e.target.value }))} /></div>
+              <div className="f-group"><div className="f-label">Floor</div><input className="f-input" type="number" min="0" value={editing.floor} onChange={(e) => setEditing((x) => ({ ...x, floor: e.target.value }))} /></div>
+              <div className="f-group"><div className="f-label">Total floors</div><input className="f-input" type="number" min="1" value={editing.totalFloors} onChange={(e) => setEditing((x) => ({ ...x, totalFloors: e.target.value }))} /></div>
+              <div className="f-group"><div className="f-label">Age (years)</div><input className="f-input" type="number" min="0" value={editing.ageYears} onChange={(e) => setEditing((x) => ({ ...x, ageYears: e.target.value }))} /></div>
+              <div className="f-group">
+                <div className="f-label">Facing</div>
+                <select className="f-input" value={editing.facing} onChange={(e) => setEditing((x) => ({ ...x, facing: e.target.value }))}>
+                  {FACING_OPTS.map((f) => <option key={f} value={f}>{f || 'Not specified'}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="f-group">
+              <div className="f-label">Amenities</div>
+              <AmenityPicker selected={editing.amenities} onChange={(amenities) => setEditing((x) => ({ ...x, amenities }))} />
+            </div>
+            <div className="f-group"><div className="f-label">Description</div><textarea className="f-input" rows={2} value={editing.description} onChange={(e) => setEditing((x) => ({ ...x, description: e.target.value }))} /></div>
+            <button type="submit" className="btn-primary" disabled={savingEdit}>{savingEdit ? 'Saving…' : 'Save changes'}</button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }
 
 export function LandlordEnquiries() {
-  const { llListings, llEnquiries, refreshLL, patchLLEnquiry, showToast } = useApp();
+  const { llListings, llEnquiries, refreshLL, refreshListings, patchLLEnquiry, showToast } = useApp();
   const navigate = useNavigate();
 
   useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
 
-  const changeStatus = async (id, status) => {
+  const changeStatus = async (id, status, bookUnit = false) => {
     try {
-      await api('/api/enquiry/' + id + '/status', {
+      const res = await api('/api/enquiry/' + id + '/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, bookUnit }),
       });
       patchLLEnquiry(id, status);
-      showToast(status === 'accepted' ? '✅ Enquiry accepted' : status === 'rejected' ? '❌ Enquiry declined' : '↩ Status reset to pending');
+      if (bookUnit) {
+        refreshLL(true);
+        refreshListings(true);
+        showToast(res?.listing?.isBooked
+          ? '✅ Accepted & marked booked (hidden from search)'
+          : '✅ Accepted & 1 home marked booked');
+      } else {
+        showToast(status === 'accepted' ? '✅ Enquiry accepted' : status === 'rejected' ? '❌ Enquiry declined' : '↩ Status reset to pending');
+      }
     } catch (e) {
       showToast('Could not update status: ' + e.message);
     }
@@ -232,7 +432,8 @@ export function LandlordEnquiries() {
               <div className="inq-actions" style={{ marginTop: 6 }}>
                 {status === 'pending' ? (
                   <>
-                    <button type="button" className="inq-btn" style={{ background: '#d1fae5', color: '#065f46', borderColor: '#6ee7b7' }} onClick={() => changeStatus(e.id, 'accepted')}>✅ Accept</button>
+                    <button type="button" className="inq-btn" style={{ background: '#d1fae5', color: '#065f46', borderColor: '#6ee7b7' }} onClick={() => changeStatus(e.id, 'accepted', true)}>✅ Accept &amp; Book</button>
+                    <button type="button" className="inq-btn" style={{ background: '#ecfdf5', color: '#047857', borderColor: '#a7f3d0' }} onClick={() => changeStatus(e.id, 'accepted', false)}>Accept</button>
                     <button type="button" className="inq-btn" style={{ background: '#fee2e2', color: '#991b1b', borderColor: '#fca5a5' }} onClick={() => changeStatus(e.id, 'rejected')}>❌ Reject</button>
                   </>
                 ) : (
@@ -248,8 +449,11 @@ export function LandlordEnquiries() {
 }
 
 const emptyForm = (u) => ({
-  title: '', locality: '', type: 'Apartment', bhk: '', furnishing: 'Unfurnished',
-  carpetArea: '', description: '', rent: '', maintenance: '', parking: '', deposit: '',
+  unitsTotal: 1,
+  title: '', locality: '', address: '', society: '', type: 'Apartment', bhk: '', furnishing: 'Unfurnished',
+  carpetArea: '', floor: '', totalFloors: '', ageYears: '', facing: '', availableFrom: '',
+  description: '', amenities: [],
+  rent: '', maintenance: '', parking: '', deposit: '',
   brokerage: '', utilitiesEst: '', ownerName: u?.name || '', ownerPhone: digits(u?.phone || '').slice(-10),
 });
 
@@ -325,6 +529,7 @@ export function LandlordAdd() {
     try {
       const payload = {
         ...form,
+        unitsTotal: Math.max(1, Math.min(500, Math.trunc(+form.unitsTotal) || 1)),
         ownerId: user.id,
         ownerName: form.ownerName.trim() || user.name || 'Owner',
         ownerPhone: '+91' + digits(form.ownerPhone || user.phone).slice(-10),
@@ -362,9 +567,49 @@ export function LandlordAdd() {
 
       <form style={{ padding: 16 }} id="llListForm" onSubmit={submit}>
         <div className="section-box">
+          <div className="sb-title">🏢 How many homes / apartments to add?</div>
+          <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.5 }}>
+            Tell us how many identical units or apartments are available at this property.
+          </p>
+          <div className="amen-picker" style={{ marginBottom: 10 }}>
+            {[1, 2, 3, 4, 5, 10].map((n) => (
+              <button
+                type="button"
+                key={n}
+                className={'amen-chip' + (Number(form.unitsTotal) === n ? ' active' : '')}
+                onClick={() => setForm((f) => ({ ...f, unitsTotal: n }))}
+              >
+                {n === 1 ? '1 (Single home)' : `${n} homes`}
+              </button>
+            ))}
+          </div>
+          <div className="f-group" style={{ marginBottom: 6 }}>
+            <div className="f-label">Exact number of homes / apartments</div>
+            <input
+              className="f-input"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="500"
+              value={form.unitsTotal}
+              onChange={(e) => setForm((f) => ({ ...f, unitsTotal: Math.max(1, Math.min(500, Math.trunc(+e.target.value) || 1)) }))}
+            />
+          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--sage)', lineHeight: 1.45 }}>
+            {Number(form.unitsTotal) > 1
+              ? `✓ Stays listed in search until all ${form.unitsTotal} homes are booked.`
+              : '✓ Automatically removed from tenant search once this home is booked.'}
+          </div>
+        </div>
+
+        <div className="section-box">
           <div className="sb-title">🏠 Property details</div>
           <div className="f-group"><div className="f-label">Property title *</div><input className="f-input" placeholder="e.g. Sunrise Heights 2BHK" value={form.title} onChange={set('title')} /></div>
-          <div className="f-group"><div className="f-label">Locality *</div><input className="f-input" placeholder="e.g. Gachibowli" value={form.locality} onChange={set('locality')} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+            <div className="f-group"><div className="f-label">Locality *</div><input className="f-input" placeholder="e.g. Gachibowli" value={form.locality} onChange={set('locality')} /></div>
+            <div className="f-group"><div className="f-label">Society / Building</div><input className="f-input" placeholder="e.g. Prestige High Fields" value={form.society} onChange={set('society')} /></div>
+          </div>
+          <div className="f-group"><div className="f-label">Full address / Landmark</div><input className="f-input" placeholder="Street, block or nearby landmark" value={form.address} onChange={set('address')} /></div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div className="f-group">
               <div className="f-label">Type</div>
@@ -376,8 +621,24 @@ export function LandlordAdd() {
               <select className="f-input" value={form.furnishing} onChange={set('furnishing')}><option>Furnished</option><option>Semi-furnished</option><option>Unfurnished</option></select>
             </div>
             <div className="f-group"><div className="f-label">Carpet area (sqft)</div><input className="f-input" type="number" inputMode="numeric" placeholder="1050" value={form.carpetArea} onChange={set('carpetArea')} /></div>
+            <div className="f-group"><div className="f-label">Floor number</div><input className="f-input" type="number" inputMode="numeric" min="0" placeholder="e.g. 3 (0 = Ground)" value={form.floor} onChange={set('floor')} /></div>
+            <div className="f-group"><div className="f-label">Total floors</div><input className="f-input" type="number" inputMode="numeric" min="1" placeholder="e.g. 12" value={form.totalFloors} onChange={set('totalFloors')} /></div>
+            <div className="f-group"><div className="f-label">Property age (years)</div><input className="f-input" type="number" inputMode="numeric" min="0" placeholder="e.g. 2 (0 = New)" value={form.ageYears} onChange={set('ageYears')} /></div>
+            <div className="f-group">
+              <div className="f-label">Facing</div>
+              <select className="f-input" value={form.facing} onChange={set('facing')}>
+                {FACING_OPTS.map((f) => <option key={f} value={f}>{f || 'Select facing'}</option>)}
+              </select>
+            </div>
           </div>
+          <div className="f-group"><div className="f-label">Available from</div><input className="f-input" type="date" value={form.availableFrom} onChange={set('availableFrom')} /></div>
           <div className="f-group"><div className="f-label">Description</div><textarea className="f-input" rows={2} maxLength={2000} placeholder="Describe the home…" value={form.description} onChange={set('description')} /></div>
+        </div>
+
+        <div className="section-box">
+          <div className="sb-title">✨ Amenities</div>
+          <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>Select everything included so tenants can filter and match accurately.</p>
+          <AmenityPicker selected={form.amenities} onChange={(amenities) => setForm((f) => ({ ...f, amenities }))} />
         </div>
 
         <div className="section-box">

@@ -18,6 +18,7 @@ import Split from './pages/Split.jsx';
 import Agreement from './pages/Agreement.jsx';
 import Condition from './pages/Condition.jsx';
 import Workspace from './pages/Workspace.jsx';
+import Admin from './pages/Admin.jsx';
 import { LandlordAdd, LandlordEnquiries, LandlordHome, LandlordListings, LandlordRent } from './pages/Landlord.jsx';
 import PropertySheet from './components/PropertySheet.jsx';
 import EnquiryModal from './components/EnquiryModal.jsx';
@@ -80,6 +81,14 @@ function Authed({ children }) {
   if (authLoading) return <BootSplash />;
   if (user) return children;
   return <LoginGate />;
+}
+
+function AdminOnly({ children }) {
+  const { user, authLoading } = useApp();
+  if (authLoading) return <BootSplash />;
+  if (!user) return <LoginGate />;
+  if (!user.isAdmin) return <Navigate to="/discover" replace />;
+  return children;
 }
 
 function Shell() {
@@ -173,6 +182,7 @@ function Shell() {
         <Route path="/profile" element={<Authed><Profile /></Authed>} />
         <Route path="/condition" element={<Authed><Condition /></Authed>} />
         <Route path="/workspace" element={<Authed><Workspace /></Authed>} />
+        <Route path="/admin" element={<AdminOnly><Admin /></AdminOnly>} />
         <Route path="/landlord" element={<Authed><LandlordHome /></Authed>} />
         <Route path="/landlord/listings" element={<Authed><LandlordListings /></Authed>} />
         <Route path="/landlord/enquiries" element={<Authed><LandlordEnquiries /></Authed>} />

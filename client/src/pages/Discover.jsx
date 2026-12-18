@@ -92,6 +92,13 @@ export default function Discover() {
             <span className="logo-text">nivasa.</span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {user?.isAdmin && (
+              <button
+                type="button" className="hdr-mode"
+                onClick={() => navigate('/admin')}
+                title="Admin console"
+              >🛡️ Admin</button>
+            )}
             <button
               type="button" className="hdr-mode" id="modeSwitchLandlord"
               onClick={() => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); }}

@@ -76,6 +76,18 @@ export default function Profile() {
         </button>
       </div>
 
+      {user?.isAdmin && (
+        <div className="section-box" style={{ margin: '0 16px 14px', border: '1.5px solid rgba(192,155,64,.45)' }}>
+          <div className="sb-title">🛡️ Admin console</div>
+          <div style={{ fontSize: 12.5, color: 'var(--muted)', lineHeight: 1.55, marginBottom: 10 }}>
+            View all registered users in real time, ban/unban accounts, verify or remove listed properties, and moderate reports.
+          </div>
+          <button type="button" className="btn-primary" style={{ background: 'var(--forest2)' }} onClick={() => navigate('/admin')}>
+            Open Admin Console →
+          </button>
+        </div>
+      )}
+
       <div className="digi-status">
         <div className="digi-status-ico">🔐</div>
         <div style={{ flex: 1 }}>

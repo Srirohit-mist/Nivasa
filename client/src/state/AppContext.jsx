@@ -51,17 +51,20 @@ function buildQuery(f) {
 }
 
 const listingSig = (list) => JSON.stringify(list.map((l) => [
-  l.id, l.rent, l.title, l.locality, l.description, l.rating, l.photoUrls, l.amenities,
+  l.id, l.rent, l.title, l.locality, l.address, l.society, l.description, l.rating, l.photoUrls, l.amenities,
   l.flags?.length, l.dealGuard?.monthly?.estimatedTotal, l.deposit, l.brokerage, l.maintenance,
   l.parking, l.utilitiesEst, l.commuteMins, l.ownerName, l.ownerPhone, l.verification, l.tags,
+  l.floor, l.totalFloors, l.facing, l.ageYears, l.availableFrom,
+  l.unitsTotal, l.unitsBooked, l.availableUnits, l.isBooked,
 ]));
 
 async function fetchProfile(token) {
   try {
     const r = await fetch(API_BASE + '/api/profile', { headers: { Authorization: 'Bearer ' + token } });
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 403 && j?.banned) return { _bannedError: j.error || 'Your account has been banned by the admin.' };
     if (!r.ok) return null;
-    const { user } = await r.json();
-    return user || null;
+    return j.user || null;
   } catch { return null; }
 }
 
@@ -114,6 +117,7 @@ export function AppProvider({ children }) {
   const [toast, setToast] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
   const [workspaceTick, setWorkspaceTick] = useState(0);
+  const [adminTick, setAdminTick] = useState(0);
 
   const pendingPathRef = useRef(null);
   const tokenRef = useRef(null);
@@ -228,6 +232,12 @@ export function AppProvider({ children }) {
       return userRef.current;
     }
     const profile = await fetchProfile(tok);
+    if (profile?._bannedError) {
+      try { await sb.auth.signOut(); } catch { /* ignore */ }
+      clearSession();
+      showToast('🚫 ' + profile._bannedError);
+      return null;
+    }
     if (userRef.current?.id && userRef.current.id === session.user?.id) {
       tokenRef.current = tok;
       setToken(tok);
@@ -384,6 +394,10 @@ export function AppProvider({ children }) {
     if (error) throw new Error(error.message);
     const tok = data.session.access_token;
     const profile = await fetchProfile(tok);
+    if (profile?._bannedError) {
+      try { await sb.auth.signOut(); } catch { /* ignore */ }
+      throw new Error(profile._bannedError);
+    }
     if (!profile?.role) {
       try { await sb.auth.signOut(); } catch { /* ignore */ }
       throw new Error('Account found, but no profile. Please register first.');
@@ -623,6 +637,7 @@ export function AppProvider({ children }) {
         refreshListings(true);
         refreshStats();
         if (tokenRef.current) refreshLL(true);
+        setAdminTick((t) => t + 1);
       }
       if (kinds.has('enquiry')) {
         if (tokenRef.current) {
@@ -630,8 +645,10 @@ export function AppProvider({ children }) {
           refreshMyEnquiries();
         }
         setWorkspaceTick((t) => t + 1);
+        setAdminTick((t) => t + 1);
       }
       if (kinds.has('workspace')) setWorkspaceTick((t) => t + 1);
+      if (kinds.has('admin')) setAdminTick((t) => t + 1);
     };
 
     const channel = sb.channel('nivasa-live');
@@ -642,7 +659,13 @@ export function AppProvider({ children }) {
         setLastEvent({ ...payload, _t: Date.now() });
         return;
       }
-      if (payload.kind === 'listing' || payload.kind === 'enquiry' || payload.kind === 'workspace') {
+      if (payload.kind === 'admin' && payload.action === 'user_banned' && payload.userId && payload.userId === userRef.current?.id) {
+        sb.auth.signOut().catch(() => {});
+        clearSession();
+        showToast(payload.reason ? `🚫 Account banned: ${payload.reason}` : '🚫 Your account has been banned by the admin.');
+        return;
+      }
+      if (payload.kind === 'listing' || payload.kind === 'enquiry' || payload.kind === 'workspace' || payload.kind === 'admin') {
         pending.add(payload.kind);
         if (!timer) timer = setTimeout(flush, 120);
       }
@@ -715,7 +738,7 @@ export function AppProvider({ children }) {
     llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked,
     prefs, setPref,
-    lastEvent, workspaceTick, toast, showToast,
+    lastEvent, workspaceTick, adminTick, toast, showToast,
     API_BASE,
   }), [
     user, token, authLoading, login, register, logout,
@@ -726,7 +749,7 @@ export function AppProvider({ children }) {
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries, llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked, prefs, setPref,
-    lastEvent, workspaceTick, toast, showToast,
+    lastEvent, workspaceTick, adminTick, toast, showToast,
   ]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

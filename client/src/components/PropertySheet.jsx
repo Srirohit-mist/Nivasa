@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { inr, stars, TI } from '../lib/format.js';
 import { Photo, Sparkline } from './ui.jsx';
+import PhotoViewer from './PhotoViewer.jsx';
 
 export default function PropertySheet() {
   const { id } = useParams();
@@ -17,6 +18,7 @@ export default function PropertySheet() {
   const listing = known.get(numId);
   const [loading, setLoading] = useState(!listing || !listing.flags);
   const [galIdx, setGalIdx] = useState(0);
+  const [viewerIdx, setViewerIdx] = useState(null);
   const touchX = useRef(null);
 
   useEffect(() => {
@@ -31,7 +33,7 @@ export default function PropertySheet() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [numId, ensureListing]);
 
-  useEffect(() => { setGalIdx(0); }, [numId]);
+  useEffect(() => { setGalIdx(0); setViewerIdx(null); }, [numId]);
 
   const close = () => {
     if (location.state?.backgroundLocation || location.state?.from) navigate(-1);
@@ -146,7 +148,12 @@ export default function PropertySheet() {
         >
           <div className="gallery-inner" style={{ transform: `translateX(-${idx * 100}%)` }}>
             {slides.map((u, i) => (
-              <div className="gallery-slide" key={i}>
+              <div
+                className="gallery-slide"
+                key={i}
+                style={u ? { cursor: 'zoom-in' } : undefined}
+                onClick={() => { if (u) setViewerIdx(i); }}
+              >
                 {TI[listing.type] || '🏠'}
                 {u ? <Photo src={u} alt={`${listing.title} photo ${i + 1}`} /> : null}
               </div>
@@ -154,6 +161,15 @@ export default function PropertySheet() {
           </div>
           <button type="button" className="gallery-close" onClick={close} aria-label="Close">✕</button>
           <button type="button" className="gallery-share" onClick={share} aria-label="Share">↑</button>
+          {photos.length > 0 && (
+            <button
+              type="button"
+              className="gallery-expand"
+              onClick={() => setViewerIdx(idx)}
+              aria-label="Open fullscreen photos"
+              title="Open fullscreen"
+            >⛶</button>
+          )}
           <div className="gallery-counter">{idx + 1} / {slides.length}</div>
           {slides.length > 1 && (
             <>
@@ -167,14 +183,17 @@ export default function PropertySheet() {
         </div>
 
         <div className="d-body" id="dBody">
-          <div className="d-type">{listing.type} · {listing.bhk} BHK · {listing.furnishing}</div>
+          <div className="d-type">
+            {listing.type} · {listing.bhk} BHK · {listing.furnishing}
+            {listing.isBooked ? ' · Booked out' : (listing.unitsTotal > 1 ? ` · ${listing.availableUnits} of ${listing.unitsTotal} homes free` : '')}
+          </div>
           <div className="d-title">{listing.title}</div>
-          <div className="d-loc">📍 {listing.address}<span className="verify-badge">🛡 {listing.verification}</span></div>
+          <div className="d-loc">📍 {listing.address}{listing.society && listing.society !== listing.title ? ` · ${listing.society}` : ''}<span className="verify-badge">🛡 {listing.verification}</span></div>
           <div className="d-specs">
             <div className="d-spec"><div className="d-spec-val">{listing.carpetArea || '—'}</div><div className="d-spec-lbl">sqft</div></div>
-            <div className="d-spec"><div className="d-spec-val">{listing.floor ? `${listing.floor}/${listing.totalFloors || '?'}` : '—'}</div><div className="d-spec-lbl">Floor</div></div>
+            <div className="d-spec"><div className="d-spec-val">{listing.floor != null && listing.floor !== '' ? `${listing.floor}${listing.totalFloors ? '/' + listing.totalFloors : ''}` : '—'}</div><div className="d-spec-lbl">Floor</div></div>
             <div className="d-spec"><div className="d-spec-val">{listing.facing || '—'}</div><div className="d-spec-lbl">Facing</div></div>
-            <div className="d-spec"><div className="d-spec-val">{listing.ageYears != null ? listing.ageYears + 'yr' : '—'}</div><div className="d-spec-lbl">Age</div></div>
+            <div className="d-spec"><div className="d-spec-val">{listing.ageYears != null ? (Number(listing.ageYears) === 0 ? 'New' : listing.ageYears + 'yr') : '—'}</div><div className="d-spec-lbl">Age</div></div>
           </div>
 
           {listing.rating ? (
@@ -295,6 +314,7 @@ export default function PropertySheet() {
           <button type="button" className={'btn-icon' + (pk ? ' active' : '')} onClick={() => togglePicked(listing.id)} aria-label="Add to compare">⚖️</button>
         </div>
       </div>
+      <PhotoViewer photos={photos} index={viewerIdx} title={listing.title} onClose={() => setViewerIdx(null)} />
     </>
   );
 }

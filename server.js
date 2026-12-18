@@ -149,13 +149,27 @@ app.get('/api/config', (_req, res) => {
 /* ═══════════════════════════════════════
    AUTH MIDDLEWARE — verify Supabase JWT
 ═══════════════════════════════════════ */
+const ADMIN_EMAILS = String(process.env.ADMIN_EMAILS || 'srirohitadnose@gmail.com')
+  .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
 async function auth(req, res, next) {
   const token = (req.headers.authorization || '').replace('Bearer ', '').trim();
   if (!token) return res.status(401).json({ error: 'Not authenticated.' });
   const { data: { user }, error } = await supa.auth.getUser(token);
   if (error || !user) return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
+  const meta = user.app_metadata || {};
+  const banned = meta.banned === true || (user.banned_until && new Date(user.banned_until) > new Date());
+  if (banned) {
+    return res.status(403).json({ banned: true, error: meta.ban_reason ? `Your account is banned: ${meta.ban_reason}` : 'Your account has been banned by the admin.' });
+  }
   const { data: profile } = await supa.from('profiles').select('*').eq('id', user.id).single();
-  req.user = { id: user.id, email: user.email, ...(profile || {}) };
+  const isAdmin = meta.is_admin === true || ADMIN_EMAILS.includes(String(user.email || '').toLowerCase());
+  req.user = { id: user.id, email: user.email, ...(profile || {}), isAdmin, banned: false };
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  if (!req.user?.isAdmin) return res.status(403).json({ error: 'Admin access only.' });
   next();
 }
 
@@ -194,7 +208,8 @@ app.post('/api/profile', auth, async (req, res) => {
       privacy_accepted_at: privacyAccepted ? new Date().toISOString() : req.user.privacy_accepted_at || null,
     }, { onConflict: 'id' }).select().single();
     if (error) throw error;
-    res.json({ user: { id: req.user.id, email: req.user.email, ...data } });
+    await broadcastChange({ kind: 'admin', action: 'profile_updated', userId: req.user.id });
+    res.json({ user: { id: req.user.id, email: req.user.email, ...data, isAdmin: !!req.user.isAdmin, banned: false } });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -216,8 +231,19 @@ const LOCALITY_COORDS = {
   'Nanakramguda':  { lat:17.4262,lng:78.3461 }, 'Begumpet':     { lat:17.4432,lng:78.4683 },
 };
 
-/* Convert snake_case DB row → camelCase listing object */
+/* Convert snake_case DB row → camelCase listing object.
+   The JSONB column nearby_places also stores booking data (unitsTotal, unitsBooked)
+   so no database migration is needed. Older rows hold a plain array of places. */
+function listingMeta(r) {
+  const np = r?.nearby_places;
+  return (np && !Array.isArray(np) && typeof np === 'object') ? np : {};
+}
 function fromDb(r) {
+  const meta = listingMeta(r);
+  const np = r.nearby_places;
+  const nearbyPlaces = Array.isArray(np) ? np : (Array.isArray(meta.places) ? meta.places : []);
+  const unitsTotal = Math.max(1, Number(meta.unitsTotal) || 1);
+  const unitsBooked = Math.min(unitsTotal, Math.max(0, Number(meta.unitsBooked) || 0));
   return {
     id: r.id, title: r.title, locality: r.locality, address: r.address || r.locality,
     type: r.type || 'Apartment', bhk: r.bhk, furnishing: r.furnishing || 'Unfurnished',
@@ -228,14 +254,23 @@ function fromDb(r) {
     reconfirmedOn: r.reconfirmed_on, photoCount: r.photo_count || 0,
     photoUrls: r.photo_urls || [], verification: r.verification || 'Not yet verified',
     description: r.description || '', carpetArea: r.carpet_area,
-    floor: r.floor_num, totalFloors: r.total_floors, facing: r.facing || 'East',
-    ageYears: r.age_years || 0, society: r.society || r.title,
+    floor: r.floor_num, totalFloors: r.total_floors, facing: r.facing || '',
+    ageYears: r.age_years == null ? null : r.age_years, society: r.society || r.title,
     availableFrom: r.available_from, ownerName: r.owner_name || 'Owner',
     ownerPhone: r.owner_phone || '', ownerId: r.owner_id,
     rating: r.rating || 0, reviewCount: r.review_count || 0,
-    reviews: r.reviews || [], nearbyPlaces: r.nearby_places || [],
+    reviews: Array.isArray(r.reviews) ? r.reviews : [], nearbyPlaces,
+    unitsTotal, unitsBooked, availableUnits: unitsTotal - unitsBooked,
+    isBooked: unitsBooked >= unitsTotal,
     priceTrend: r.price_trend || [], tags: r.tags || [],
   };
+}
+
+function mergeListingMeta(r, patch) {
+  const meta = { ...listingMeta(r), ...patch };
+  if (Array.isArray(r.nearby_places) && !meta.places) meta.places = r.nearby_places;
+  if (!meta.places) meta.places = [];
+  return meta;
 }
 
 /* Convert database enquiry fields to the client-facing shape. */
@@ -292,6 +327,9 @@ async function fetchAll() {
   return (data || []).map(fromDb);
 }
 
+/* A listing is public only while at least one home is free. */
+const isAvailable = (l) => (l.unitsBooked || 0) < (l.unitsTotal || 1);
+
 /* ═══════════════════════════════════════
    LISTING ENDPOINTS
 ═══════════════════════════════════════ */
@@ -309,7 +347,7 @@ app.get('/api/listings', async (req, res) => {
     const { data, error } = await query;
     if (error) throw error;
     const term = String(q || '').trim().toLowerCase();
-    let listings = (data||[]).map(fromDb);
+    let listings = (data||[]).map(fromDb).filter(isAvailable);
     if (term) {
       /* Rank results by how close they match:
          place / title match first, then society, then address. Tags count only for
@@ -376,18 +414,72 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
       photo_count: Array.isArray(b.photoUrls) ? b.photoUrls.length : 0,
       photo_urls: Array.isArray(b.photoUrls) ? b.photoUrls : [], verification: 'Not yet verified',
       description: b.description || '',
-      carpet_area: num(b.carpetArea), floor_num: num(b.floor), total_floors: num(b.totalFloors),
-      facing: b.facing || 'East', age_years: num(b.ageYears), society: b.society || b.title,
+      carpet_area: num(b.carpetArea), floor_num: (b.floor===''||b.floor==null) ? null : +b.floor,
+      total_floors: (b.totalFloors===''||b.totalFloors==null) ? null : +b.totalFloors,
+      facing: b.facing || '', age_years: (b.ageYears===''||b.ageYears==null) ? null : +b.ageYears,
+      society: b.society || b.title,
       available_from: b.availableFrom || new Date().toISOString().slice(0,10),
       owner_name: b.ownerName || req.user.name || 'Owner',
       owner_phone: b.ownerPhone || req.user.phone || '',
-      rating: 0, review_count: 0, reviews: [], nearby_places: [],
+      rating: 0, review_count: 0, reviews: [],
+      nearby_places: {
+        places: [],
+        unitsTotal: Math.max(1, Math.trunc(+b.unitsTotal) || 1),
+        unitsBooked: Math.min(Math.max(1, Math.trunc(+b.unitsTotal) || 1), Math.max(0, Math.trunc(+b.unitsBooked) || 0)),
+      },
       price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
     }).select().single();
     if (error) throw error;
     await broadcastChange({ kind: 'listing', action: 'created', id: data.id });
     const all = await fetchAll();
     res.status(201).json(enrich(fromDb(data), all));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// PATCH /api/listings/:id — landlord edits their own listing
+app.patch('/api/listings/:id', auth, requireLandlord, async (req, res) => {
+  try {
+    const { data: row, error: findErr } = await supa.from('listings').select('*').eq('id', +req.params.id).maybeSingle();
+    if (findErr) throw findErr;
+    if (!row) return res.status(404).json({ error: 'Listing not found.' });
+    if (row.owner_id !== req.user.id) return res.status(403).json({ error: 'Not your listing.' });
+    const b = req.body || {};
+    const numOr = (v, prev) => (v === undefined ? prev : (v === '' || v === null ? null : +v));
+    const zeroOr = (v, prev) => (v === undefined ? prev : (v === '' || v === null ? 0 : +v));
+    const meta = listingMeta(row);
+    const unitsTotal = b.unitsTotal !== undefined ? Math.max(1, Math.min(500, Math.trunc(+b.unitsTotal) || 1)) : Math.max(1, Number(meta.unitsTotal) || 1);
+    const unitsBooked = Math.min(unitsTotal, Math.max(0, b.unitsBooked !== undefined ? (Math.trunc(+b.unitsBooked) || 0) : (Number(meta.unitsBooked) || 0)));
+    const patch = {
+      title: b.title != null ? String(b.title).trim() || row.title : row.title,
+      locality: b.locality != null ? String(b.locality).trim() || row.locality : row.locality,
+      address: b.address !== undefined ? String(b.address || '').trim() || row.locality : row.address,
+      type: b.type || row.type,
+      bhk: b.bhk != null ? (+b.bhk || row.bhk) : row.bhk,
+      furnishing: b.furnishing || row.furnishing,
+      rent: b.rent != null ? (+b.rent || row.rent) : row.rent,
+      maintenance: zeroOr(b.maintenance, row.maintenance),
+      parking: zeroOr(b.parking, row.parking),
+      deposit: numOr(b.deposit, row.deposit),
+      brokerage: zeroOr(b.brokerage, row.brokerage),
+      utilities_est: zeroOr(b.utilitiesEst, row.utilities_est),
+      carpet_area: zeroOr(b.carpetArea, row.carpet_area),
+      floor_num: numOr(b.floor, row.floor_num),
+      total_floors: numOr(b.totalFloors, row.total_floors),
+      facing: b.facing !== undefined ? String(b.facing || '') : row.facing,
+      age_years: numOr(b.ageYears, row.age_years),
+      society: b.society !== undefined ? String(b.society || '').trim() || row.title : row.society,
+      available_from: b.availableFrom !== undefined ? (b.availableFrom || row.available_from) : row.available_from,
+      description: b.description !== undefined ? String(b.description || '') : row.description,
+      amenities: Array.isArray(b.amenities) ? b.amenities : row.amenities,
+      photo_urls: Array.isArray(b.photoUrls) ? b.photoUrls : row.photo_urls,
+      photo_count: Array.isArray(b.photoUrls) ? b.photoUrls.length : row.photo_count,
+      nearby_places: mergeListingMeta(row, { unitsTotal, unitsBooked }),
+    };
+    const { data, error } = await supa.from('listings').update(patch).eq('id', row.id).select().single();
+    if (error) throw error;
+    await broadcastChange({ kind: 'listing', action: 'updated', id: row.id });
+    const all = await fetchAll();
+    res.json(enrich(fromDb(data), all));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -398,8 +490,37 @@ app.delete('/api/listings/:id', auth, requireLandlord, async (req, res) => {
       .eq('id', +req.params.id).eq('owner_id', req.user.id).select('id');
     if (error) throw error;
     if (!deleted || !deleted.length) return res.status(404).json({ error: 'Listing not found.' });
+
     await broadcastChange({ kind: 'listing', action: 'deleted', id: +req.params.id });
     res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// PATCH /api/listings/:id/booking — landlord marks a home booked or free.
+// When every home is booked the listing is hidden from tenants until one is freed.
+app.patch('/api/listings/:id/booking', auth, requireLandlord, async (req, res) => {
+  try {
+    const { data: row, error: findErr } = await supa.from('listings').select('*').eq('id', +req.params.id).maybeSingle();
+    if (findErr) throw findErr;
+    if (!row) return res.status(404).json({ error: 'Listing not found.' });
+    if (row.owner_id !== req.user.id) return res.status(403).json({ error: 'Not your listing.' });
+    const meta = listingMeta(row);
+    const currentTotal = Math.max(1, Number(meta.unitsTotal) || 1);
+    const currentBooked = Math.min(currentTotal, Math.max(0, Number(meta.unitsBooked) || 0));
+    const b = req.body || {};
+    const unitsTotal = Math.max(1, Math.min(500, Math.trunc(+b.unitsTotal ?? currentTotal) || currentTotal));
+    let unitsBooked;
+    if (b.action === 'book') unitsBooked = currentBooked + 1;
+    else if (b.action === 'release') unitsBooked = currentBooked - 1;
+    else if (b.unitsBooked != null) unitsBooked = Math.trunc(+b.unitsBooked) || 0;
+    else unitsBooked = currentBooked;
+    unitsBooked = Math.min(unitsTotal, Math.max(0, unitsBooked));
+    const nextMeta = mergeListingMeta(row, { unitsTotal, unitsBooked });
+    const { data, error } = await supa.from('listings').update({ nearby_places: nextMeta }).eq('id', row.id).select().single();
+    if (error) throw error;
+    await broadcastChange({ kind: 'listing', action: 'booking', id: row.id });
+    const all = await fetchAll();
+    res.json(enrich(fromDb(data), all));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -521,7 +642,7 @@ app.get('/api/tenant/enquiries', auth, requireTenant, async (req, res) => {
 /* PATCH /api/enquiry/:id/status — landlord accepts or rejects an enquiry */
 app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => {
   try {
-    const { status } = req.body || {};
+    const { status, bookUnit } = req.body || {};
     if (!['accepted','rejected','pending'].includes(status))
       return res.status(400).json({ error: 'status must be accepted, rejected, or pending' });
 
@@ -531,7 +652,7 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
     if (enqErr || !enq) return res.status(404).json({ error: 'Enquiry not found' });
 
     const { data: listing } = await supa
-      .from('listings').select('owner_id, title, locality').eq('id', enq.listing_id).single();
+      .from('listings').select('*').eq('id', enq.listing_id).single();
     if (!listing || listing.owner_id !== req.user.id)
       return res.status(403).json({ error: 'Not your listing' });
 
@@ -541,6 +662,19 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
       .update({ status }).eq('id', req.params.id);
     if (error) throw error;
     await broadcastChange({ kind: 'enquiry', action: 'status', id: enq.id, listingId: enq.listing_id });
+
+    let updatedListing = null;
+    if (status === 'accepted' && bookUnit === true) {
+      const meta = listingMeta(listing);
+      const total = Math.max(1, Number(meta.unitsTotal) || 1);
+      const booked = Math.min(total, (Math.max(0, Number(meta.unitsBooked) || 0)) + 1);
+      const nextMeta = mergeListingMeta(listing, { unitsTotal: total, unitsBooked: booked });
+      const { data: lRow } = await supa.from('listings').update({ nearby_places: nextMeta }).eq('id', listing.id).select().single();
+      if (lRow) {
+        updatedListing = fromDb(lRow);
+        await broadcastChange({ kind: 'listing', action: 'booking', id: listing.id });
+      }
+    }
 
     // Tell the tenant (email + WhatsApp) when the decision changes. The landlord is not mailed again.
     if (status !== previous && (status === 'accepted' || status === 'rejected')) {
@@ -561,7 +695,7 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
       } catch (notifyErr) { console.warn('Status notify note:', notifyErr.message); }
     }
 
-    res.json({ success: true, status });
+    res.json({ success: true, status, listing: updatedListing });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -587,16 +721,31 @@ async function ensureThread(listingId, tenantId, landlordId) {
   return data;
 }
 
-async function signEvidenceMedia(media) {
-  return Promise.all((Array.isArray(media) ? media : []).map(async (item) => {
-    if (!item || !item.path) return item;
-    if (item.url) return item;
-    const { data } = await supa.storage.from('nivasa-evidence').createSignedUrl(item.path, 3600);
-    return { ...item, url: data?.signedUrl || null };
-  }));
+/* Batch-sign private storage URLs in one Storage API call instead of N+1 loops. */
+async function signEvidenceUrlMap(paths) {
+  const unique = [...new Set((paths || []).filter(Boolean))];
+  const map = new Map();
+  if (!unique.length) return map;
+  try {
+    const { data } = await supa.storage.from('nivasa-evidence').createSignedUrls(unique, 3600);
+    for (const row of (data || [])) {
+      if (row?.path) map.set(row.path, row.signedUrl || row.signedURL || null);
+    }
+  } catch { /* ignore */ }
+  return map;
 }
 
-async function workspaceMessage(row) {
+async function signEvidenceMedia(media, urlMap = null) {
+  const arr = Array.isArray(media) ? media : [];
+  if (!arr.length) return [];
+  if (urlMap) {
+    return arr.map((item) => (!item || !item.path || item.url) ? item : { ...item, url: urlMap.get(item.path) || null });
+  }
+  const map = await signEvidenceUrlMap(arr.filter((item) => item?.path && !item.url).map((item) => item.path));
+  return arr.map((item) => (!item || !item.path || item.url) ? item : { ...item, url: map.get(item.path) || null });
+}
+
+async function workspaceMessage(row, urlMap = null) {
   return {
     id: row.id,
     threadId: row.thread_id,
@@ -604,18 +753,25 @@ async function workspaceMessage(row) {
     senderRole: row.sender_role,
     kind: row.kind,
     body: row.body || '',
-    media: await signEvidenceMedia(row.media || []),
+    media: await signEvidenceMedia(row.media || [], urlMap),
     meta: row.meta || {},
     reportId: row.report_id || null,
     createdAt: row.created_at,
   };
 }
 
-async function lastThreadMessage(threadId) {
+async function lastMessagesByThread(threadIds) {
+  const map = new Map();
+  if (!threadIds.length) return map;
   const { data } = await supa.from('thread_messages')
-    .select('body, kind, created_at').eq('thread_id', threadId)
-    .order('created_at', { ascending: false }).limit(1).maybeSingle();
-  return data || null;
+    .select('thread_id, body, kind, created_at')
+    .in('thread_id', threadIds)
+    .order('created_at', { ascending: false })
+    .limit(Math.max(50, threadIds.length * 4));
+  for (const row of (data || [])) {
+    if (!map.has(row.thread_id)) map.set(row.thread_id, row);
+  }
+  return map;
 }
 
 async function loadThreadForUser(threadId, userId) {
@@ -631,29 +787,20 @@ async function loadThreadForUser(threadId, userId) {
   return { thread, listing, role: isLandlord ? 'landlord' : 'tenant' };
 }
 
-async function counterpartName(role, listing, thread) {
-  if (role === 'tenant') return listing.owner_name || 'Owner';
+async function counterpartDetails(role, listing, thread) {
+  if (role === 'tenant') return { name: listing.owner_name || 'Owner', phone: listing.owner_phone || '' };
   try {
-    const { data: enq } = await supa.from('enquiries').select('name')
-      .eq('listing_id', thread.listing_id).eq('tenant_id', thread.tenant_id)
-      .order('sent_at', { ascending: false }).limit(1).maybeSingle();
-    if (enq?.name) return enq.name;
-    const { data: prof } = await supa.from('profiles').select('name').eq('id', thread.tenant_id).maybeSingle();
-    return prof?.name || 'Tenant';
-  } catch { return 'Tenant'; }
-}
-
-/* Phone of the other person in a thread, used for the free WhatsApp button. */
-async function counterpartPhone(role, listing, thread) {
-  try {
-    if (role === 'tenant') return listing.owner_phone || '';
-    const { data: enq } = await supa.from('enquiries').select('phone')
-      .eq('listing_id', thread.listing_id).eq('tenant_id', thread.tenant_id)
-      .order('sent_at', { ascending: false }).limit(1).maybeSingle();
-    if (enq?.phone) return enq.phone;
-    const { data: prof } = await supa.from('profiles').select('phone').eq('id', thread.tenant_id).maybeSingle();
-    return prof?.phone || '';
-  } catch { return ''; }
+    const [{ data: enq }, { data: prof }] = await Promise.all([
+      supa.from('enquiries').select('name, phone')
+        .eq('listing_id', thread.listing_id).eq('tenant_id', thread.tenant_id)
+        .order('sent_at', { ascending: false }).limit(1).maybeSingle(),
+      supa.from('profiles').select('name, phone').eq('id', thread.tenant_id).maybeSingle(),
+    ]);
+    return {
+      name: enq?.name || prof?.name || 'Tenant',
+      phone: enq?.phone || prof?.phone || '',
+    };
+  } catch { return { name: 'Tenant', phone: '' }; }
 }
 
 /* GET /api/workspace?mode=tenant|landlord — my conversation list */
@@ -661,32 +808,44 @@ app.get('/api/workspace', auth, async (req, res) => {
   try {
     const mode = req.query.mode === 'landlord' ? 'landlord' : 'tenant';
     if (mode === 'tenant') {
-      // Every enquiry opens a thread. Backfill threads for older enquiries.
-      const { data: enqs } = await supa.from('enquiries').select('listing_id').eq('tenant_id', req.user.id);
-      const ids = [...new Set((enqs || []).map(e => e.listing_id).filter(Boolean))];
-      if (ids.length) {
-        const { data: ls } = await supa.from('listings').select('id, owner_id').in('id', ids);
-        for (const l of (ls || [])) {
-          if (l.owner_id && l.owner_id !== req.user.id) {
-            try { await ensureThread(l.id, req.user.id, l.owner_id); } catch { /* note below */ }
+      const [{ data: enqs }, { data: existingThreads, error: thErr }] = await Promise.all([
+        supa.from('enquiries').select('listing_id').eq('tenant_id', req.user.id),
+        supa.from('property_threads').select('*').eq('tenant_id', req.user.id).order('updated_at', { ascending: false }),
+      ]);
+      if (thErr) throw thErr;
+
+      let list = existingThreads || [];
+      const existingByListing = new Set(list.map((t) => t.listing_id));
+      const enqListingIds = [...new Set((enqs || []).map((e) => e.listing_id).filter((id) => id && !existingByListing.has(id)))];
+      if (enqListingIds.length) {
+        const { data: ls } = await supa.from('listings').select('id, owner_id').in('id', enqListingIds);
+        const missingRows = (ls || [])
+          .filter((l) => l.owner_id && l.owner_id !== req.user.id)
+          .map((l) => ({ listing_id: l.id, tenant_id: req.user.id, landlord_id: l.owner_id }));
+        if (missingRows.length) {
+          try {
+            const { data: inserted } = await supa.from('property_threads').insert(missingRows).select('*');
+            if (inserted?.length) list = [...inserted, ...list];
+          } catch {
+            const { data: reloaded } = await supa.from('property_threads').select('*')
+              .eq('tenant_id', req.user.id).order('updated_at', { ascending: false });
+            if (reloaded) list = reloaded;
           }
         }
       }
-      const { data: rows, error } = await supa.from('property_threads').select('*')
-        .eq('tenant_id', req.user.id).order('updated_at', { ascending: false });
-      if (error) throw error;
-      const list = rows || [];
-      const listingIds = [...new Set(list.map(t => t.listing_id))];
-      const lmap = new Map();
-      if (listingIds.length) {
-        const { data: ls } = await supa.from('listings').select('id, title, locality, owner_name').in('id', listingIds);
-        (ls || []).forEach(l => lmap.set(l.id, l));
-      }
+
+      const listingIds = [...new Set(list.map((t) => t.listing_id))];
+      const threadIds = list.map((t) => t.id);
+      const [lsRes, lastMap] = await Promise.all([
+        listingIds.length ? supa.from('listings').select('id, title, locality, owner_name').in('id', listingIds) : Promise.resolve({ data: [] }),
+        lastMessagesByThread(threadIds),
+      ]);
+      const lmap = new Map((lsRes.data || []).map((l) => [l.id, l]));
       const out = [];
       for (const t of list) {
         const l = lmap.get(t.listing_id);
         if (!l) continue;
-        const last = await lastThreadMessage(t.id);
+        const last = lastMap.get(t.id);
         out.push({
           id: t.id, listingId: t.listing_id, listingTitle: l.title, listingLocality: l.locality,
           counterpartName: l.owner_name || 'Owner', role: 'tenant', updatedAt: t.updated_at,
@@ -700,35 +859,40 @@ app.get('/api/workspace', auth, async (req, res) => {
       .select('id, title, locality, owner_name').eq('owner_id', req.user.id).order('created_at', { ascending: false });
     if (lsErr) throw lsErr;
     const listings = ls || [];
-    const ids = listings.map(l => l.id);
-    let threads = [];
-    if (ids.length) {
-      const { data, error } = await supa.from('property_threads').select('*')
-        .in('listing_id', ids).order('updated_at', { ascending: false });
-      if (error) throw error;
-      threads = data || [];
-    }
-    const lmap = new Map(listings.map(l => [l.id, l]));
+    const ids = listings.map((l) => l.id);
+    if (!ids.length) return res.json({ mode, threads: [], listings: [] });
+
+    const [threadsRes, enqsRes] = await Promise.all([
+      supa.from('property_threads').select('*').in('listing_id', ids).order('updated_at', { ascending: false }),
+      supa.from('enquiries').select('listing_id, tenant_id, name').in('listing_id', ids).order('sent_at', { ascending: true }),
+    ]);
+    if (threadsRes.error) throw threadsRes.error;
+    const threads = threadsRes.data || [];
+    const lmap = new Map(listings.map((l) => [l.id, l]));
     const enqNames = new Map();
-    if (ids.length) {
-      const { data: enqs } = await supa.from('enquiries').select('listing_id, tenant_id, name')
-        .in('listing_id', ids).order('sent_at', { ascending: true });
-      (enqs || []).forEach(e => { if (e.tenant_id) enqNames.set(`${e.listing_id}:${e.tenant_id}`, e.name); });
-    }
+    (enqsRes.data || []).forEach((e) => { if (e.tenant_id) enqNames.set(`${e.listing_id}:${e.tenant_id}`, e.name); });
+
+    const threadIds = threads.map((t) => t.id);
+    const tenantIds = [...new Set(threads.map((t) => t.tenant_id).filter(Boolean))];
+    const [lastMap, profRes] = await Promise.all([
+      lastMessagesByThread(threadIds),
+      tenantIds.length ? supa.from('profiles').select('id, name').in('id', tenantIds) : Promise.resolve({ data: [] }),
+    ]);
+    const profNames = new Map((profRes.data || []).map((p) => [p.id, p.name]));
+
     const out = [];
     for (const t of threads) {
       const l = lmap.get(t.listing_id);
       if (!l) continue;
-      const last = await lastThreadMessage(t.id);
-      const { data: prof } = await supa.from('profiles').select('name').eq('id', t.tenant_id).maybeSingle();
+      const last = lastMap.get(t.id);
       out.push({
         id: t.id, listingId: t.listing_id, listingTitle: l.title, listingLocality: l.locality,
-        counterpartName: enqNames.get(`${t.listing_id}:${t.tenant_id}`) || prof?.name || 'Tenant',
+        counterpartName: enqNames.get(`${t.listing_id}:${t.tenant_id}`) || profNames.get(t.tenant_id) || 'Tenant',
         role: 'landlord', updatedAt: t.updated_at,
         lastBody: last?.body || '', lastKind: last?.kind || '', lastAt: last?.created_at || null,
       });
     }
-    res.json({ mode, threads: out, listings: listings.map(l => ({ id: l.id, title: l.title, locality: l.locality })) });
+    res.json({ mode, threads: out, listings: listings.map((l) => ({ id: l.id, title: l.title, locality: l.locality })) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -738,22 +902,34 @@ app.get('/api/workspace/:threadId', auth, async (req, res) => {
     const access = await loadThreadForUser(req.params.threadId, req.user.id);
     if (!access) return res.status(404).json({ error: 'Workspace not found.' });
     const { thread, listing, role } = access;
-    const { data: msgs, error: msgErr } = await supa.from('thread_messages').select('*')
-      .eq('thread_id', thread.id).order('created_at', { ascending: true }).limit(500);
-    if (msgErr) throw msgErr;
-    const messages = [];
-    for (const m of (msgs || [])) messages.push(await workspaceMessage(m));
 
-    // Condition history: this listing plus earlier listings of the same property name + locality.
-    let allIds = [listing.id];
-    try {
-      const { data: siblings } = await supa.from('listings').select('id')
-        .eq('locality', listing.locality).ilike('title', listing.title);
-      allIds = [...new Set([listing.id, ...((siblings || []).map(s => s.id))])];
-    } catch { /* ignore */ }
+    const [msgRes, sibRes, cp] = await Promise.all([
+      supa.from('thread_messages').select('*').eq('thread_id', thread.id).order('created_at', { ascending: true }).limit(500),
+      supa.from('listings').select('id').eq('locality', listing.locality).ilike('title', listing.title),
+      counterpartDetails(role, listing, thread),
+    ]);
+    if (msgRes.error) throw msgRes.error;
+    const msgs = msgRes.data || [];
+    const allIds = [...new Set([listing.id, ...((sibRes.data || []).map((s) => s.id))])];
+
     const { data: reports, error: repErr } = await supa.from('condition_reports').select('*')
       .in('listing_id', allIds).order('created_at', { ascending: false });
     if (repErr) throw repErr;
+
+    const allPaths = [];
+    for (const m of msgs) {
+      for (const item of (Array.isArray(m.media) ? m.media : [])) {
+        if (item?.path && !item.url) allPaths.push(item.path);
+      }
+    }
+    for (const r of (reports || [])) {
+      for (const item of (Array.isArray(r.evidence) ? r.evidence : [])) {
+        if (item?.path) allPaths.push(item.path);
+      }
+    }
+    const urlMap = await signEvidenceUrlMap(allPaths);
+
+    const messages = await Promise.all(msgs.map((m) => workspaceMessage(m, urlMap)));
     const safeReports = await Promise.all((reports || []).map(async (r) => ({
       id: r.id,
       reportType: r.report_type,
@@ -764,14 +940,14 @@ app.get('/api/workspace/:threadId', auth, async (req, res) => {
       submittedByOwner: r.submitted_by === listing.owner_id,
       earlierListing: r.listing_id !== listing.id,
       evidence: await signEvidenceMedia((r.evidence || []).map((x) => ({
-        path: x.path, filename: x.filename || 'evidence', mime: x.mime || ''
-      }))),
+        path: x.path, filename: x.filename || 'evidence', mime: x.mime || '',
+      })), urlMap),
     })));
 
     res.json({
       role,
-      counterpartName: await counterpartName(role, listing, thread),
-      counterpartPhone: await counterpartPhone(role, listing, thread),
+      counterpartName: cp.name,
+      counterpartPhone: cp.phone,
       listing: { id: listing.id, title: listing.title, locality: listing.locality },
       thread: { id: thread.id, listingId: thread.listing_id, createdAt: thread.created_at },
       messages,
@@ -833,8 +1009,9 @@ app.post('/api/workspace/:threadId/notices', auth, async (req, res) => {
 app.get('/api/localities', async (req, res) => {
   try {
     const q = String(req.query.q||'').trim().toLowerCase();
-    const { data } = await supa.from('listings').select('locality');
-    const all = [...new Set((data||[]).map(r=>r.locality).filter(Boolean))].sort();
+    const { data } = await supa.from('listings').select('locality, nearby_places');
+    const available = (data||[]).filter(r => isAvailable(fromDb({ nearby_places: r.nearby_places })));
+    const all = [...new Set(available.map(r=>r.locality).filter(Boolean))].sort();
     if (!q) return res.json(all);
     const ranked = all
       .map((l) => {
@@ -851,8 +1028,8 @@ app.get('/api/localities', async (req, res) => {
 // GET /api/stats
 app.get('/api/stats', async (req, res) => {
   try {
-    const { data } = await supa.from('listings').select('rent, locality, brokerage, verification');
-    const L = data||[];
+    const { data } = await supa.from('listings').select('*');
+    const L = (data || []).map(fromDb).filter(isAvailable).map(l => ({ rent: l.rent, locality: l.locality, brokerage: l.brokerage, verification: l.verification }));
     res.json({
       totalListings: L.length,
       avgRent: L.length ? Math.round(L.reduce((s,l)=>s+l.rent,0)/L.length) : 0,
@@ -866,12 +1043,13 @@ app.get('/api/stats', async (req, res) => {
 // GET /api/trending
 app.get('/api/trending', async (req, res) => {
   try {
-    const { data } = await supa.from('listings').select('locality, rent');
+    const { data } = await supa.from('listings').select('locality, rent, nearby_places');
+    const available = (data||[]).filter(r => isAvailable(fromDb({ nearby_places: r.nearby_places })));
     const counts={};
-    (data||[]).forEach(l=>{ counts[l.locality]=(counts[l.locality]||0)+1; });
+    available.forEach(l=>{ counts[l.locality]=(counts[l.locality]||0)+1; });
     res.json(Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,5).map(([name,count])=>({
       name, count,
-      avgRent: Math.round((data||[]).filter(l=>l.locality===name).reduce((s,l)=>s+l.rent,0)/count),
+      avgRent: Math.round(available.filter(l=>l.locality===name).reduce((s,l)=>s+l.rent,0)/count),
     })));
   } catch (e) { res.json([]); }
 });
@@ -881,7 +1059,7 @@ app.post('/api/recommend', async (req, res) => {
   try {
     const { budget, bhk, type, mustAmenities=[], weights={} } = req.body || {};
     const w = { affordability:3, commute:2, amenities:2, ...weights };
-    const listings = await fetchAll();
+    const listings = (await fetchAll()).filter(isAvailable);
     const pool = listings.map(l => {
       const total = dealGuard(l).monthly.estimatedTotal;
       const miss = mustAmenities.filter(a=>!l.amenities.includes(a));
@@ -1144,6 +1322,250 @@ app.post('/api/upload', auth, async (req, res) => {
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
+});
+
+/* ═══════════════════════════════════════
+   ADMIN PANEL API
+═══════════════════════════════════════ */
+async function listAllAuthUsers() {
+  const users = [];
+  let page = 1;
+  while (page <= 10) {
+    const { data, error } = await supa.auth.admin.listUsers({ page, perPage: 200 });
+    if (error) throw error;
+    const batch = data?.users || [];
+    users.push(...batch);
+    if (batch.length < 200) break;
+    page += 1;
+  }
+  return users;
+}
+
+app.get('/api/admin/overview', auth, requireAdmin, async (_req, res) => {
+  try {
+    const [authUsers, profRes, listingsRows, enqRes, repRes] = await Promise.all([
+      listAllAuthUsers(),
+      supa.from('profiles').select('*'),
+      fetchAll(),
+      supa.from('enquiries').select('*').order('sent_at', { ascending: false }).limit(200),
+      supa.from('condition_reports').select('*').order('created_at', { ascending: false }).limit(100),
+    ]);
+    if (profRes.error) throw profRes.error;
+    if (enqRes.error) throw enqRes.error;
+    if (repRes.error) throw repRes.error;
+
+    const profMap = new Map((profRes.data || []).map((p) => [p.id, p]));
+    const listingCountByOwner = new Map();
+    for (const l of listingsRows) {
+      if (l.ownerId) listingCountByOwner.set(l.ownerId, (listingCountByOwner.get(l.ownerId) || 0) + 1);
+    }
+    const enqCountByTenant = new Map();
+    for (const e of (enqRes.data || [])) {
+      if (e.tenant_id) enqCountByTenant.set(e.tenant_id, (enqCountByTenant.get(e.tenant_id) || 0) + 1);
+    }
+
+    const users = authUsers.map((u) => {
+      const p = profMap.get(u.id);
+      const meta = u.app_metadata || {};
+      const banned = meta.banned === true || (u.banned_until && new Date(u.banned_until) > new Date());
+      const isAdmin = meta.is_admin === true || ADMIN_EMAILS.includes(String(u.email || '').toLowerCase());
+      return {
+        id: u.id,
+        email: u.email || '',
+        name: p?.name || u.user_metadata?.full_name || u.user_metadata?.name || (u.email || '').split('@')[0] || 'User',
+        phone: p?.phone || '',
+        role: p?.role || 'tenant',
+        isAdmin,
+        banned,
+        banReason: meta.ban_reason || '',
+        bannedAt: meta.banned_at || null,
+        createdAt: u.created_at,
+        lastSignInAt: u.last_sign_in_at || null,
+        listingsCount: listingCountByOwner.get(u.id) || 0,
+        enquiriesCount: enqCountByTenant.get(u.id) || 0,
+      };
+    }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    const userMap = new Map(users.map((u) => [u.id, u]));
+    const listings = listingsRows.map((l) => ({
+      ...enrich(l, listingsRows),
+      ownerEmail: userMap.get(l.ownerId)?.email || '',
+    })).sort((a, b) => b.id - a.id);
+
+    const listingTitleMap = new Map(listings.map((l) => [l.id, l.title]));
+    const enquiries = (enqRes.data || []).map((e) => ({
+      ...enquiryFromDb(e),
+      listingTitle: listingTitleMap.get(e.listing_id) || 'Property',
+    }));
+
+    const repPaths = [];
+    for (const r of (repRes.data || [])) {
+      for (const item of (Array.isArray(r.evidence) ? r.evidence : [])) {
+        if (item?.path) repPaths.push(item.path);
+      }
+    }
+    const urlMap = await signEvidenceUrlMap(repPaths);
+    const reports = await Promise.all((repRes.data || []).map(async (r) => ({
+      id: r.id,
+      listingId: r.listing_id,
+      listingTitle: listingTitleMap.get(r.listing_id) || 'Property',
+      submittedBy: r.submitted_by,
+      submitterName: userMap.get(r.submitted_by)?.name || userMap.get(r.submitted_by)?.email || 'User',
+      reportType: r.report_type,
+      area: r.area,
+      description: r.description,
+      createdAt: r.created_at,
+      evidence: await signEvidenceMedia((r.evidence || []).map((x) => ({
+        path: x.path, filename: x.filename || 'evidence', mime: x.mime || '',
+      })), urlMap),
+    })));
+
+    res.json({
+      stats: {
+        totalUsers: users.length,
+        bannedUsers: users.filter((u) => u.banned).length,
+        totalListings: listings.length,
+        activeListings: listings.filter(isAvailable).length,
+        bookedListings: listings.filter((l) => !isAvailable(l)).length,
+        totalEnquiries: enquiries.length,
+        totalReports: reports.length,
+      },
+      users,
+      listings,
+      enquiries,
+      reports,
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/users/:id/ban', auth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = req.params.id;
+    if (targetId === req.user.id) return res.status(400).json({ error: 'You cannot ban your own admin account.' });
+    const reason = String(req.body?.reason || '').trim().slice(0, 300) || 'Violated platform guidelines';
+    const { data: existing, error: getErr } = await supa.auth.admin.getUserById(targetId);
+    if (getErr || !existing?.user) return res.status(404).json({ error: 'User not found.' });
+    const nextMeta = {
+      ...(existing.user.app_metadata || {}),
+      banned: true,
+      ban_reason: reason,
+      banned_at: new Date().toISOString(),
+      banned_by: req.user.email,
+    };
+    const { error } = await supa.auth.admin.updateUserById(targetId, {
+      ban_duration: '876000h',
+      app_metadata: nextMeta,
+    });
+    if (error) throw error;
+    await broadcastChange({ kind: 'admin', action: 'user_banned', userId: targetId, reason });
+    res.json({ success: true, banned: true, reason });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/admin/users/:id/unban', auth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = req.params.id;
+    const { data: existing, error: getErr } = await supa.auth.admin.getUserById(targetId);
+    if (getErr || !existing?.user) return res.status(404).json({ error: 'User not found.' });
+    const nextMeta = {
+      ...(existing.user.app_metadata || {}),
+      banned: false,
+      ban_reason: null,
+      banned_at: null,
+      banned_by: null,
+    };
+    const { error } = await supa.auth.admin.updateUserById(targetId, {
+      ban_duration: 'none',
+      app_metadata: nextMeta,
+    });
+    if (error) throw error;
+    await broadcastChange({ kind: 'admin', action: 'user_unbanned', userId: targetId });
+    res.json({ success: true, banned: false });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.patch('/api/admin/users/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const targetId = req.params.id;
+    const { role, isAdmin } = req.body || {};
+    if (role !== undefined && !['tenant', 'landlord'].includes(role)) {
+      return res.status(400).json({ error: 'Role must be tenant or landlord.' });
+    }
+    if (isAdmin === false && targetId === req.user.id) {
+      return res.status(400).json({ error: 'You cannot remove your own admin access.' });
+    }
+    if (role) {
+      const { error: profErr } = await supa.from('profiles').update({ role }).eq('id', targetId);
+      if (profErr) throw profErr;
+    }
+    if (typeof isAdmin === 'boolean') {
+      const { data: existing, error: getErr } = await supa.auth.admin.getUserById(targetId);
+      if (getErr || !existing?.user) return res.status(404).json({ error: 'User not found.' });
+      const { error } = await supa.auth.admin.updateUserById(targetId, {
+        app_metadata: { ...(existing.user.app_metadata || {}), is_admin: isAdmin },
+      });
+      if (error) throw error;
+    }
+    await broadcastChange({ kind: 'admin', action: 'user_updated', userId: targetId });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.patch('/api/admin/listings/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const { data: row, error: findErr } = await supa.from('listings').select('*').eq('id', +req.params.id).maybeSingle();
+    if (findErr) throw findErr;
+    if (!row) return res.status(404).json({ error: 'Listing not found.' });
+    const b = req.body || {};
+    const meta = listingMeta(row);
+    const unitsTotal = b.unitsTotal !== undefined ? Math.max(1, Math.min(500, Math.trunc(+b.unitsTotal) || 1)) : Math.max(1, Number(meta.unitsTotal) || 1);
+    const unitsBooked = Math.min(unitsTotal, Math.max(0, b.unitsBooked !== undefined ? (Math.trunc(+b.unitsBooked) || 0) : (Number(meta.unitsBooked) || 0)));
+    const patch = {
+      title: b.title != null ? String(b.title).trim() || row.title : row.title,
+      rent: b.rent != null ? (+b.rent || row.rent) : row.rent,
+      verification: b.verification !== undefined ? String(b.verification) : row.verification,
+      nearby_places: mergeListingMeta(row, { unitsTotal, unitsBooked }),
+    };
+    const { data, error } = await supa.from('listings').update(patch).eq('id', row.id).select().single();
+    if (error) throw error;
+    await Promise.all([
+      broadcastChange({ kind: 'listing', action: 'updated', id: row.id }),
+      broadcastChange({ kind: 'admin', action: 'listing_updated', id: row.id }),
+    ]);
+    const all = await fetchAll();
+    res.json(enrich(fromDb(data), all));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/admin/listings/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const id = +req.params.id;
+    const { data: deleted, error } = await supa.from('listings').delete().eq('id', id).select('id');
+    if (error) throw error;
+    if (!deleted || !deleted.length) return res.status(404).json({ error: 'Listing not found.' });
+    await Promise.all([
+      broadcastChange({ kind: 'listing', action: 'deleted', id }),
+      broadcastChange({ kind: 'admin', action: 'listing_deleted', id }),
+    ]);
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/admin/reports/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const { data: report, error: findErr } = await supa.from('condition_reports').select('*').eq('id', req.params.id).maybeSingle();
+    if (findErr) throw findErr;
+    if (!report) return res.status(404).json({ error: 'Report not found.' });
+    const paths = (report.evidence || []).map((item) => item.path).filter(Boolean);
+    if (paths.length) {
+      const { error: rmErr } = await supa.storage.from('nivasa-evidence').remove(paths);
+      if (rmErr) throw rmErr;
+    }
+    const { error } = await supa.from('condition_reports').delete().eq('id', report.id);
+    if (error) throw error;
+    await broadcastChange({ kind: 'admin', action: 'report_deleted', id: report.id });
+    res.json({ success: true });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 /* Unknown API routes return JSON; every other GET path serves the React app. */
