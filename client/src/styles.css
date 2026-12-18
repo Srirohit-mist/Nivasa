@@ -10,8 +10,9 @@
   --gold:#D5B77C;--gold-ink:#8B6B33;--gold-bg:#FBF5E8;
   --terracotta:#C87542;
   --ix-orange:#C87542;--ix-orange2:#D98B5B;
-  --font-sans:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
-  --font-display:'Cormorant Garamond',Georgia,'Times New Roman',serif;
+  --font-sans:'Inter',-apple-system,BlinkMacSystemFont,'Noto Color Emoji',sans-serif;
+  --font-display:'Cormorant Garamond',Georgia,'Times New Roman','Noto Color Emoji',serif;
+  --font-emoji:'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif;
   --font-brand:'Cormorant Garamond',Georgia,'Times New Roman',serif;
   --white:#FFFDF8;
   --r-sm:12px;--r-md:18px;--r-lg:24px;--r-xl:28px;
@@ -1181,7 +1182,7 @@ button.cam-add{font-family:var(--font-sans)}
 .fchip{background:var(--cream);border-color:rgba(213,183,124,.55);color:var(--ink2);font-weight:600}
 .fchip.active{background:var(--forest);color:var(--cream);border-color:var(--forest)}
 .fchip .badge{background:var(--terracotta)}
-.sec-title{font-family:var(--font-display);font-weight:600;font-size:23px;color:var(--forest)}
+.sec-title{font-family:var(--font-sans);font-weight:700;font-size:19px;letter-spacing:-.3px;color:var(--forest)}
 .sec-link{color:var(--gold-ink);font-weight:600}
 
 /* Warm ivory property cards */
@@ -1280,7 +1281,8 @@ button.cam-add{font-family:var(--font-sans)}
 
 @media (min-width:600px){
   .hero-doorway{width:210px;height:210px;right:8px;top:50%;transform:translateY(-50%);opacity:.95}
-  .home-hdr .hdr-inner{max-width:calc(100% - 190px)}
+  .home-hdr .hdr-inner{max-width:none;margin:0;padding-right:190px}
+  .sec-title{font-size:20px}
   .lcard-img{height:185px}
 }
 @media (min-width:960px){
@@ -1296,8 +1298,8 @@ button.cam-add{font-family:var(--font-sans)}
   .nav-capsule.solid:hover{background:var(--forest2)}
   .nav-avatar-btn{border-color:rgba(213,183,124,.7);background:var(--cream)}
   .hero-doorway{width:286px;height:286px;right:var(--pad);opacity:1}
-  .home-hdr .hdr-inner{max-width:calc(100% - 360px)}
-  .hero-h1{font-size:64px}
+  .home-hdr .hdr-inner{max-width:none;margin:0;padding-right:340px}
+  .hero-h1{font-size:clamp(46px,4.5vw,64px)}
   .hero-sub{font-size:16px}
   .hero-ey{font-size:11px}
   .search-bar{padding:16px 20px}
