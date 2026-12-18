@@ -816,7 +816,7 @@ button.cam-add{font-family:'Inter',sans-serif}
    FULLSCREEN PHOTO VIEWER & AMENITIES & ADMIN
 ══════════════════════════════ */
 .gallery-expand{position:absolute;bottom:10px;left:10px;width:32px;height:32px;background:rgba(0,0,0,.55);color:#fff;border:none;border-radius:50%;font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:2}
-.pv-ov{position:fixed;inset:0;z-index:250;background:rgba(8,10,12,.96);display:flex;flex-direction:column;justify-content:space-between;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.pv-ov{position:fixed;inset:0;z-index:250;background:rgba(8,10,12,.96);display:flex;flex-direction:column;justify-content:space-between;padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l)}
 .pv-top{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;color:#fff;gap:12px;z-index:2}
 .pv-meta{display:flex;align-items:center;gap:10px;min-width:0}
 .pv-count{background:rgba(255,255,255,.14);padding:4px 10px;border-radius:999px;font:600 12px 'Inter',sans-serif;white-space:nowrap}

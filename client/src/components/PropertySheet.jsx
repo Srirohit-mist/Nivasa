@@ -20,6 +20,7 @@ export default function PropertySheet() {
   const [galIdx, setGalIdx] = useState(0);
   const [viewerIdx, setViewerIdx] = useState(null);
   const touchX = useRef(null);
+  const swipedRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -138,11 +139,17 @@ export default function PropertySheet() {
       <div className="d-sheet open" id="dSheet">
         <div
           className="gallery-wrap"
-          onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+          onTouchStart={(e) => {
+            swipedRef.current = false;
+            touchX.current = e.touches[0].clientX;
+          }}
           onTouchEnd={(e) => {
             if (touchX.current == null) return;
             const dx = touchX.current - e.changedTouches[0].clientX;
-            if (Math.abs(dx) > 40) goTo(idx + (dx > 0 ? 1 : -1));
+            if (Math.abs(dx) > 40) {
+              swipedRef.current = true;
+              goTo(idx + (dx > 0 ? 1 : -1));
+            }
             touchX.current = null;
           }}
         >
@@ -152,7 +159,7 @@ export default function PropertySheet() {
                 className="gallery-slide"
                 key={i}
                 style={u ? { cursor: 'zoom-in' } : undefined}
-                onClick={() => { if (u) setViewerIdx(i); }}
+                onClick={() => { if (u && !swipedRef.current) setViewerIdx(i); }}
               >
                 {TI[listing.type] || '🏠'}
                 {u ? <Photo src={u} alt={`${listing.title} photo ${i + 1}`} /> : null}
