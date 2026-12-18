@@ -4,6 +4,7 @@ const compression = require('compression');
 const path    = require('path');
 const crypto  = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
+const notify = require('./notify');
 
 const app = express();
 app.disable('x-powered-by');
@@ -134,7 +135,7 @@ app.get('/api/health', (_req, res) => {
   const missing = [];
   if (!url) missing.push('SUPABASE_URL');
   if (!serviceKey) missing.push('SUPABASE_SERVICE_ROLE');
-  res.json({ ok: true, service: 'nivasa', supabaseConfigured: missing.length === 0, missing, realtime: 'broadcast' });
+  res.json({ ok: true, service: 'nivasa', supabaseConfigured: missing.length === 0, missing, realtime: 'broadcast', notifications: notify.notificationConfig() });
 });
 
 // Public browser config (anon key is designed to be public; RLS protects data).
@@ -401,6 +402,16 @@ app.get('/api/landlord/enquiries', auth, requireLandlord, async (req, res) => {
 /* ═══════════════════════════════════════
    ENQUIRY
 ═══════════════════════════════════════ */
+
+// The account email lives in Supabase Auth, not in profiles.
+async function authUserEmail(id) {
+  if (!id) return '';
+  try {
+    const { data } = await supa.auth.admin.getUserById(id);
+    return data?.user?.email || '';
+  } catch { return ''; }
+}
+
 app.post('/api/enquiry', auth, async (req, res) => {
   try {
     const { listingId, name, phone, message } = req.body || {};
@@ -408,7 +419,9 @@ app.post('/api/enquiry', auth, async (req, res) => {
     const cleanPhone = String(phone || '').trim();
     if (!listingId || cleanName.length < 2 || !cleanPhone) return res.status(400).json({ error: 'Missing fields.' });
     if (!/^\+?\d{10,15}$/.test(cleanPhone.replace(/[\s-]/g, ''))) return res.status(400).json({ error: 'Enter a valid phone number.' });
-    const { data: listing, error: listingError } = await supa.from('listings').select('id').eq('id', +listingId).maybeSingle();
+    const { data: listing, error: listingError } = await supa.from('listings')
+      .select('id, title, locality, owner_id, owner_name, owner_phone')
+      .eq('id', +listingId).maybeSingle();
     if (listingError) throw listingError;
     if (!listing) return res.status(404).json({ error: 'Listing not found.' });
     const { data, error } = await supa.from('enquiries').insert({
@@ -418,6 +431,27 @@ app.post('/api/enquiry', auth, async (req, res) => {
     }).select().single();
     if (error) throw error;
     await broadcastChange({ kind: 'enquiry', action: 'created', id: data.id, listingId: +listingId });
+
+    // Email + WhatsApp: enquiry confirmation to the tenant, new enquiry to the landlord.
+    try {
+      if (listing.owner_id) {
+        const [{ data: ownerProf }, landlordEmail] = await Promise.all([
+          supa.from('profiles').select('name, phone').eq('id', listing.owner_id).maybeSingle(),
+          authUserEmail(listing.owner_id),
+        ]);
+        await notify.notifyEnquiryCreated({
+          tenant: { id: req.user.id, name: cleanName, email: req.user.email, phone: cleanPhone },
+          landlord: {
+            name: listing.owner_name || ownerProf?.name || 'Owner',
+            email: landlordEmail,
+            phone: listing.owner_phone || ownerProf?.phone || '',
+          },
+          listing: { title: listing.title, locality: listing.locality },
+          enquiry: { name: cleanName, phone: cleanPhone, message: data.message || '' },
+        });
+      }
+    } catch (notifyErr) { console.warn('Enquiry notify note:', notifyErr.message); }
+
     res.json({ success: true, id: data.id });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -451,18 +485,40 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
 
     // Verify the enquiry belongs to a listing owned by this landlord
     const { data: enq, error: enqErr } = await supa
-      .from('enquiries').select('id, listing_id').eq('id', req.params.id).single();
+      .from('enquiries').select('id, listing_id, tenant_id, name, phone, status').eq('id', req.params.id).single();
     if (enqErr || !enq) return res.status(404).json({ error: 'Enquiry not found' });
 
     const { data: listing } = await supa
-      .from('listings').select('owner_id').eq('id', enq.listing_id).single();
+      .from('listings').select('owner_id, title, locality').eq('id', enq.listing_id).single();
     if (!listing || listing.owner_id !== req.user.id)
       return res.status(403).json({ error: 'Not your listing' });
+
+    const previous = (!enq.status || enq.status === 'New') ? 'pending' : enq.status;
 
     const { error } = await supa.from('enquiries')
       .update({ status }).eq('id', req.params.id);
     if (error) throw error;
     await broadcastChange({ kind: 'enquiry', action: 'status', id: enq.id, listingId: enq.listing_id });
+
+    // Tell the tenant (email + WhatsApp) when the decision changes. The landlord is not mailed again.
+    if (status !== previous && (status === 'accepted' || status === 'rejected')) {
+      try {
+        const [{ data: tenantProf }, tenantEmail] = await Promise.all([
+          enq.tenant_id ? supa.from('profiles').select('name, phone').eq('id', enq.tenant_id).maybeSingle() : Promise.resolve({ data: null }),
+          authUserEmail(enq.tenant_id),
+        ]);
+        await notify.notifyEnquiryStatus({
+          status,
+          tenant: {
+            name: enq.name || tenantProf?.name || 'there',
+            email: tenantEmail,
+            phone: enq.phone || tenantProf?.phone || '',
+          },
+          listing: { title: listing.title, locality: listing.locality },
+        });
+      } catch (notifyErr) { console.warn('Status notify note:', notifyErr.message); }
+    }
+
     res.json({ success: true, status });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });

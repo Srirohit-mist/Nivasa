@@ -124,6 +124,8 @@ export function AppProvider({ children }) {
   const statsSigRef = useRef('');
   const enqSigRef = useRef('');
   const llSigRef = useRef({ l: '', e: '' });
+  const enqStatusRef = useRef(null); // enquiry id → last seen status (for in-app alerts)
+  const llSeenIdsRef = useRef(null); // enquiry ids seen by landlord (for in-app alerts)
   const toastTimer = useRef(null);
 
   const switchMode = useCallback((next) => {
@@ -190,6 +192,8 @@ export function AppProvider({ children }) {
     statsSigRef.current = '';
     enqSigRef.current = '';
     llSigRef.current = { l: '', e: '' };
+    enqStatusRef.current = null;
+    llSeenIdsRef.current = null;
     ['niv_saved', 'niv_recent', 'niv_enq', 'niv_split', 'niv_token', 'niv_user', LAST_MODE_KEY].forEach((k) => {
       try { localStorage.removeItem(k); } catch { /* ignore */ }
     });
@@ -455,8 +459,21 @@ export function AppProvider({ children }) {
         enqSigRef.current = sig;
         setEnquiries(mapped);
       }
+      /* In-app alert: the landlord accepted or declined one of my enquiries. */
+      const prevStatus = enqStatusRef.current;
+      enqStatusRef.current = new Map(mapped.map((e) => [e.id, e.status]));
+      if (prevStatus) {
+        for (const e of mapped) {
+          const before = prevStatus.get(e.id);
+          if (before && before !== e.status && (e.status === 'accepted' || e.status === 'rejected')) {
+            showToast(e.status === 'accepted'
+              ? `✅ Your enquiry for ${e.propTitle} was accepted`
+              : `❌ Your enquiry for ${e.propTitle} was declined`);
+          }
+        }
+      }
     } catch { /* ignore */ }
-  }, []);
+  }, [showToast]);
 
   const refreshLL = useCallback(async (silent = true) => {
     if (!tokenRef.current) return;
@@ -477,10 +494,20 @@ export function AppProvider({ children }) {
         showToast('Could not load your listings.');
       }
       if (r2.status === 'fulfilled') {
-        const sig = JSON.stringify(r2.value);
+        const rows = r2.value || [];
+        const sig = JSON.stringify(rows);
         if (sig !== llSigRef.current.e) {
           llSigRef.current.e = sig;
-          setLlEnquiries(r2.value);
+          setLlEnquiries(rows);
+          /* In-app alert: a new enquiry arrived for one of my listings. */
+          const prevIds = llSeenIdsRef.current;
+          llSeenIdsRef.current = new Set(rows.map((e) => e.id));
+          if (prevIds && userRef.current?.id) {
+            const fresh = rows.filter((e) => !prevIds.has(e.id) && e.tenantId !== userRef.current.id);
+            if (fresh.length) {
+              showToast(fresh.length === 1 ? `📬 New enquiry from ${fresh[0].name}` : `📬 ${fresh.length} new enquiries`);
+            }
+          }
         }
       }
     } finally {
