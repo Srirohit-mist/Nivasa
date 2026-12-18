@@ -26,6 +26,7 @@ import EnquiryModal from './components/EnquiryModal.jsx';
 function BrandSplash({ mode = 'launch', ready = true, onDone }) {
   const [phase, setPhase] = useState('enter');
   const [glideStyle, setGlideStyle] = useState(null);
+  const [irisVars, setIrisVars] = useState({ '--tx': '14%', '--ty': '10%' });
   const logoRef = useRef(null);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
@@ -37,7 +38,7 @@ function BrandSplash({ mode = 'launch', ready = true, onDone }) {
 
   useEffect(() => {
     if (!ready) return undefined;
-    const holdMs = mode === 'login' ? 1100 : 1550;
+    const holdMs = mode === 'login' ? 720 : 880;
     const t1 = setTimeout(() => {
       const candidates = [...document.querySelectorAll('.logo-row, .nav-brand, .hdr-home-btn')];
       const target = candidates.find((el) => {
@@ -46,12 +47,16 @@ function BrandSplash({ mode = 'launch', ready = true, onDone }) {
       });
       const rect = target?.getBoundingClientRect();
       if (rect && rect.width > 0 && rect.height > 0) {
-        const dx = (rect.left + rect.width / 2) - (window.innerWidth / 2);
-        const dy = (rect.top + rect.height / 2) - (window.innerHeight / 2);
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = cx - (window.innerWidth / 2);
+        const dy = cy - (window.innerHeight / 2);
+        setIrisVars({ '--tx': `${Math.round(cx)}px`, '--ty': `${Math.round(cy)}px` });
         setGlideStyle({
           transform: `translate3d(calc(-50% + ${dx}px), calc(-50% + ${dy}px), 0) scale(1)`,
         });
       } else {
+        setIrisVars({ '--tx': '68px', '--ty': '62px' });
         setGlideStyle({
           transform: 'translate3d(calc(-50vw + 68px), calc(-50vh + 62px), 0) scale(1)',
         });
@@ -59,15 +64,21 @@ function BrandSplash({ mode = 'launch', ready = true, onDone }) {
       setPhase('glide');
     }, holdMs);
 
-    const t2 = setTimeout(() => setPhase('fade'), holdMs + 780);
-    const t3 = setTimeout(() => doneRef.current?.(), holdMs + 940);
+    const t2 = setTimeout(() => setPhase('fade'), holdMs + 420);
+    const t3 = setTimeout(() => doneRef.current?.(), holdMs + 560);
     return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); };
   }, [ready, mode]);
 
   return (
-    <div className={'launch-fx phase-' + phase} aria-hidden="true">
-      <div className="launch-bg" />
-      <div className="launch-ring" />
+    <div className={'launch-fx phase-' + phase} style={irisVars} aria-hidden="true">
+      <div className="launch-bg">
+        <div className="launch-orb orb-mint" />
+        <div className="launch-orb orb-gold" />
+        <div className="launch-grid-lines" />
+      </div>
+      <div className="launch-ring ring-outer" />
+      <div className="launch-ring ring-orbit" />
+      <div className="launch-ring ring-pulse" />
       {mode === 'login' && <div className="launch-check">✓</div>}
       <div
         ref={logoRef}
@@ -75,11 +86,20 @@ function BrandSplash({ mode = 'launch', ready = true, onDone }) {
         style={phase === 'glide' || phase === 'fade' ? glideStyle || undefined : undefined}
       >
         <div className="logo-icon launch-icon">
-          <svg width="18" height="18" viewBox="0 0 36 36" fill="none"><path d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" /></svg>
+          <span className="launch-shimmer" />
+          <svg width="20" height="20" viewBox="0 0 36 36" fill="none">
+            <path className="launch-house-stroke" d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" />
+            <path className="launch-house-fill" d="M8 17.5 18 9l10 8.5V28h-6v-6h-8v6H8z" fill="#F5EFE6" />
+          </svg>
         </div>
-        <span className="logo-text launch-text">nivasa.</span>
+        <span className="logo-text launch-text">
+          nivasa<span className="launch-dot">.</span>
+        </span>
       </div>
-      <div className="launch-msg">{mode === 'login' ? 'Welcome home' : 'A smarter way to find home'}</div>
+      <div className="launch-caption">
+        <div className="launch-msg">{mode === 'login' ? 'Welcome home' : 'Apna ghar · Bilkul set hai'}</div>
+        <div className="launch-bar"><span className="launch-bar-fill" /></div>
+      </div>
     </div>
   );
 }
