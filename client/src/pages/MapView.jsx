@@ -69,7 +69,7 @@ export default function MapView() {
 
   return (
     <div id="view-map" className="view active" style={{ paddingBottom: 0 }}>
-      <div className="tab-hdr" style={{ background: 'linear-gradient(160deg,var(--forest2),var(--forest3))', padding: '48px 20px 14px' }}>
+      <div className="tab-hdr" style={{ background: 'linear-gradient(160deg,var(--forest2),var(--forest3))', padding: 'max(48px,calc(20px + var(--safe-t))) 20px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div><div className="tab-ey">Hyderabad</div><div className="tab-ttl"><strong>Map</strong> view</div></div>
           <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999 }}>{listings.length} homes</div>

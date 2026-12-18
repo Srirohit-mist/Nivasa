@@ -41,7 +41,7 @@ export default function Compare() {
 
   return (
     <div id="view-compare" className="view active">
-      <div style={{ background: 'var(--forest)', padding: '48px 20px 22px' }}>
+      <div style={{ background: 'var(--forest)', padding: 'max(48px,calc(20px + var(--safe-t))) 20px 22px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <div className="tab-ttl" style={{ fontSize: 22 }}>Side-by-side<br /><strong>comparison</strong></div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>

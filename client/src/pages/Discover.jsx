@@ -83,7 +83,7 @@ export default function Discover() {
 
   return (
     <div id="view-home" className="view active">
-      <div className="home-hdr" style={{ padding: '20px 20px 36px' }}>
+      <div className="home-hdr" style={{ padding: 'max(20px,calc(12px + var(--safe-t))) 20px 36px' }}>
         <div className="hdr-top">
           <div className="logo-row">
             <div className="logo-icon">
@@ -126,7 +126,7 @@ export default function Discover() {
         <div className="search-bar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#7A7A7A" strokeWidth="2"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.35-4.35" /></svg>
           <input
-            id="search-q" type="search" placeholder="City, neighbourhood, society…" autoComplete="off"
+            id="search-q" type="text" name="search" placeholder="City, neighbourhood, society…" autoComplete="on" autoCorrect="on" spellCheck enterKeyHint="search"
             value={q}
             onChange={(e) => onSearchInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { setAcOpen(false); runSearch(q); } }}

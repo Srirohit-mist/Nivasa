@@ -103,6 +103,7 @@ export default function EnquiryModal() {
               <div className="f-label">Your name *</div>
               <input
                 className={'f-input' + (fieldErr.name ? ' error' : '')}
+                name="name" autoComplete="name"
                 placeholder="Full name"
                 value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
@@ -114,7 +115,7 @@ export default function EnquiryModal() {
                 <div style={{ background: 'var(--cream3)', border: '1.5px solid var(--cream2)', borderRadius: 'var(--r-sm)', padding: '12px 10px', font: "500 14px 'Inter',sans-serif", color: 'var(--muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>🇮🇳 +91</div>
                 <input
                   className={'f-input' + (fieldErr.phone ? ' error' : '')}
-                  type="tel" placeholder="98765 43210" maxLength={10} inputMode="numeric" style={{ flex: 1 }}
+                  type="tel" name="phone" autoComplete="tel" placeholder="98765 43210" maxLength={10} inputMode="numeric" style={{ flex: 1 }}
                   value={form.phone}
                   onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
                 />
