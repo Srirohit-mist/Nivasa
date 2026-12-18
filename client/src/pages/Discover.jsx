@@ -55,6 +55,8 @@ const SORTS = [
   { key: 'rating', label: '⭐ Rating' },
 ];
 
+let hasPlayedDealsEntrance = false;
+
 export default function Discover({ splashBusy = false }) {
   const {
     user, listings, listLoading, applied, stats,
@@ -68,7 +70,7 @@ export default function Discover({ splashBusy = false }) {
   const [page, setPage] = useState(0);
   const [ac, setAc] = useState([]);
   const [acOpen, setAcOpen] = useState(false);
-  const [dealsRevealed, setDealsRevealed] = useState(false);
+  const [dealsRevealed, setDealsRevealed] = useState(() => hasPlayedDealsEntrance && !splashBusy);
   const [dealsExpanded, setDealsExpanded] = useState(true);
   const [slideIdx, setSlideIdx] = useState(0);
   const acTimer = useRef(null);
@@ -86,7 +88,11 @@ export default function Discover({ splashBusy = false }) {
   // Smoothly slide deals up & push listings down right after opening animation finishes
   useEffect(() => {
     if (splashBusy) { setDealsRevealed(false); return undefined; }
-    const t = setTimeout(() => setDealsRevealed(true), 110);
+    if (hasPlayedDealsEntrance) { setDealsRevealed(true); return undefined; }
+    const t = setTimeout(() => {
+      hasPlayedDealsEntrance = true;
+      setDealsRevealed(true);
+    }, 110);
     return () => clearTimeout(t);
   }, [splashBusy]);
 
@@ -208,8 +214,6 @@ export default function Discover({ splashBusy = false }) {
     }, 80);
   };
 
-  const activeSlide = DESI_PROMO_SLIDES[slideIdx];
-
   return (
     <div id="view-home" className="view active">
       <div className="home-hdr">
@@ -313,54 +317,53 @@ export default function Discover({ splashBusy = false }) {
                 dealTouchX.current = null;
               }}
             >
-              {DESI_PROMO_SLIDES.map((sl, i) => (
-                <img
-                  key={sl.id}
-                  src={sl.img}
-                  alt={sl.eyebrow}
-                  className={'deals-hero-bg' + (i === slideIdx ? ' active' : '')}
-                />
-              ))}
-              <div className="deals-hero-scrim" />
-              <div className="deals-hero-content">
-                <span className="deals-eyebrow">{activeSlide.eyebrow}</span>
-                <h2 className="deals-hero-ttl">
-                  {activeSlide.title} <em>{activeSlide.em}</em>
-                </h2>
-                <p className="deals-hero-sub">{activeSlide.sub}</p>
-                <div className="deals-hero-foot">
-                  <button
-                    type="button"
-                    className="deals-cta-btn"
-                    onClick={() => handlePromoAction(activeSlide.action)}
-                  >
-                    {activeSlide.cta} →
-                  </button>
-                  <div className="deals-dots" role="tablist" aria-label="Deal highlights">
-                    {DESI_PROMO_SLIDES.map((sl, i) => (
+              <div className="deals-track" style={{ transform: `translate3d(-${slideIdx * 100}%, 0, 0)` }}>
+                {DESI_PROMO_SLIDES.map((sl) => (
+                  <div className="deals-slide" key={sl.id}>
+                    <img src={sl.img} alt={sl.eyebrow} className="deals-hero-bg" />
+                    <div className="deals-hero-scrim" />
+                    <div className="deals-hero-content">
+                      <span className="deals-eyebrow">{sl.eyebrow}</span>
+                      <h2 className="deals-hero-ttl">
+                        {sl.title} <em>{sl.em}</em>
+                      </h2>
+                      <p className="deals-hero-sub">{sl.sub}</p>
                       <button
                         type="button"
-                        key={sl.id}
-                        className={'deals-dot' + (i === slideIdx ? ' active' : '')}
-                        onClick={() => setSlideIdx(i)}
-                        aria-label={`Slide ${i + 1}`}
-                      />
-                    ))}
+                        className="deals-cta-btn"
+                        onClick={() => handlePromoAction(sl.action)}
+                      >
+                        {sl.cta} →
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </div>
-              <div className="deals-thumbs">
-                {DESI_PROMO_SLIDES.map((sl, i) => (
-                  <button
-                    type="button"
-                    key={sl.id}
-                    className={'deals-thumb' + (i === slideIdx ? ' active' : '')}
-                    onClick={() => setSlideIdx(i)}
-                    aria-label={sl.cta}
-                  >
-                    <img src={sl.img} alt="" />
-                  </button>
                 ))}
+              </div>
+              <div className="deals-controls">
+                <div className="deals-dots" role="tablist" aria-label="Deal highlights">
+                  {DESI_PROMO_SLIDES.map((sl, i) => (
+                    <button
+                      type="button"
+                      key={sl.id}
+                      className={'deals-dot' + (i === slideIdx ? ' active' : '')}
+                      onClick={() => setSlideIdx(i)}
+                      aria-label={`Slide ${i + 1}`}
+                    />
+                  ))}
+                </div>
+                <div className="deals-thumbs">
+                  {DESI_PROMO_SLIDES.map((sl, i) => (
+                    <button
+                      type="button"
+                      key={sl.id}
+                      className={'deals-thumb' + (i === slideIdx ? ' active' : '')}
+                      onClick={() => setSlideIdx(i)}
+                      aria-label={sl.cta}
+                    >
+                      <img src={sl.img} alt="" />
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

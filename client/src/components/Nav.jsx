@@ -37,12 +37,39 @@ function NavItem({ id, active, badge, label, onClick, children, isAdd }) {
 function MoreMenu({ open, onClose, items }) {
   useEffect(() => {
     if (!open) return undefined;
-    return pushBackHandler(onClose);
+    const y = window.scrollY || window.pageYOffset || 0;
+    const html = document.documentElement;
+    const body = document.body;
+    const prevHtmlOv = html.style.overflow;
+    const prevBodyOv = body.style.overflow;
+    const prevBodyPos = body.style.position;
+    const prevBodyTop = body.style.top;
+    const prevBodyW = body.style.width;
+    html.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.position = 'fixed';
+    body.style.top = `-${y}px`;
+    body.style.width = '100%';
+    const unback = pushBackHandler(onClose);
+    return () => {
+      unback();
+      html.style.overflow = prevHtmlOv;
+      body.style.overflow = prevBodyOv;
+      body.style.position = prevBodyPos;
+      body.style.top = prevBodyTop;
+      body.style.width = prevBodyW;
+      window.scrollTo(0, y);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
   return (
-    <div className="more-ov" onClick={onClose}>
+    <div
+      className="more-ov"
+      onClick={onClose}
+      onWheel={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}
+      onTouchMove={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}
+    >
       <div className="more-sheet" role="menu" onClick={(e) => e.stopPropagation()}>
         <div className="more-handle" />
         <div className="more-title">More</div>

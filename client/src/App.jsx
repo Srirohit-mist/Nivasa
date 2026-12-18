@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -193,6 +193,10 @@ function Shell() {
   const home = user ? ((lastMode || user.role) === 'landlord' ? '/landlord' : '/discover') : '/discover';
   const bg = location.state?.backgroundLocation;
   const routeKey = bg ? bg.pathname : location.pathname;
+
+  useLayoutEffect(() => {
+    if (!bg) window.scrollTo(0, 0);
+  }, [location.pathname, bg]);
 
   return (
     <>
