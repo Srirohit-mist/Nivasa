@@ -5,6 +5,9 @@ import { useApp } from '../state/AppContext.jsx';
 import { inr, TI } from '../lib/format.js';
 import { Photo } from '../components/ui.jsx';
 
+/* Remember the last map position so that Back from a listing returns to the same view. */
+let savedView = null;
+
 export default function MapView() {
   const { listings, addRecent } = useApp();
   const navigate = useNavigate();
@@ -12,17 +15,20 @@ export default function MapView() {
   const mapRef = useRef(null);
   const mapElRef = useRef(null);
   const markersRef = useRef([]);
-  const navRef = useRef({ navigate, location });
-  navRef.current = { navigate, location };
   const [activeId, setActiveId] = useState(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
     if (mapRef.current || !mapElRef.current) return undefined;
-    const map = L.map(mapElRef.current, { zoomControl: false }).setView([17.4431, 78.3756], 12);
+    const map = L.map(mapElRef.current, { zoomControl: false })
+      .setView(savedView ? [savedView.lat, savedView.lng] : [17.4431, 78.3756], savedView ? savedView.zoom : 12);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '' }).addTo(map);
     L.control.zoom({ position: 'topright' }).addTo(map);
+    map.on('moveend', () => {
+      const c = map.getCenter();
+      savedView = { lat: c.lat, lng: c.lng, zoom: map.getZoom() };
+    });
     mapRef.current = map;
     const t = setTimeout(() => map.invalidateSize(), 120);
     return () => {
@@ -34,6 +40,13 @@ export default function MapView() {
     };
   }, []);
 
+  /* Open the listing as a full page. Back (button or Android back) returns to the map. */
+  const openListing = (l) => {
+    setActiveId(l.id);
+    addRecent(l.id);
+    navigate(`/property/${l.id}`, { state: { from: location.pathname } });
+  };
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -43,20 +56,16 @@ export default function MapView() {
       if (!l.lat) return;
       const icon = L.divIcon({
         className: '',
-        html: `<div class="price-pin" style="position:relative">₹${Math.round(l.rent / 1000)}k</div>`,
+        html: `<div class="price-pin${activeId === l.id ? ' sel' : ''}" style="position:relative">₹${Math.round(l.rent / 1000)}k</div>`,
         iconSize: [60, 30],
         iconAnchor: [30, 30],
       });
       const m = L.marker([l.lat, l.lng], { icon }).addTo(map);
-      m.on('click', () => {
-        setActiveId(l.id);
-        addRecent(l.id);
-        const { navigate: nav, location: loc } = navRef.current;
-        nav(`/property/${l.id}`, { state: { backgroundLocation: loc } });
-      });
+      m.on('click', () => openListing(l));
       markersRef.current.push(m);
     });
-  }, [listings, addRecent]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listings, activeId]);
 
   return (
     <div id="view-map" className="view active" style={{ paddingBottom: 0 }}>
@@ -72,10 +81,7 @@ export default function MapView() {
           <div
             className={'map-mini-card' + (activeId === l.id ? ' active' : '')}
             key={l.id}
-            onClick={() => {
-              if (mapRef.current && l.lat) mapRef.current.flyTo([l.lat, l.lng], 15, { duration: 0.8 });
-              setActiveId(l.id);
-            }}
+            onClick={() => openListing(l)}
           >
             <div className="map-mini-thumb">{TI[l.type] || '🏠'}<Photo src={l.photoUrls && l.photoUrls[0]} alt={l.title} /></div>
             <div className="map-mini-name">{l.title}</div>

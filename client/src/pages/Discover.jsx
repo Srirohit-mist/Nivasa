@@ -15,7 +15,7 @@ const SORTS = [
 export default function Discover() {
   const {
     user, listings, listLoading, applied, stats,
-    saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode,
+    saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode, openAuth,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -92,12 +92,24 @@ export default function Discover() {
             <span className="logo-text">nivasa.</span>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <button type="button" className="hdr-mode" id="modeSwitchLandlord" onClick={() => switchMode('landlord')} title="Switch to landlord mode">🏢 Landlord</button>
             <button
-              type="button"
-              onClick={onLogout}
-              style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '7px 13px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
-            >🚪 Log out</button>
+              type="button" className="hdr-mode" id="modeSwitchLandlord"
+              onClick={() => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); }}
+              title="List your property"
+            >🏢 Landlord</button>
+            {user ? (
+              <button
+                type="button"
+                onClick={onLogout}
+                style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '7px 13px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 5, whiteSpace: 'nowrap' }}
+              >🚪 Log out</button>
+            ) : (
+              <button
+                type="button" id="loginBtnTop"
+                onClick={() => openAuth()}
+                style={{ background: 'var(--cream)', border: 'none', borderRadius: 10, padding: '7px 13px', color: 'var(--forest)', font: "700 12px 'Inter',sans-serif", cursor: 'pointer', whiteSpace: 'nowrap' }}
+              >Log in</button>
+            )}
           </div>
         </div>
         <div className="hero-ey">A smarter way to find home</div>

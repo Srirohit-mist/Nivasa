@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
@@ -32,6 +32,8 @@ export default function Condition() {
   const { user, listings, llListings, showToast } = useApp();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const [searchParams] = useSearchParams();
+  const wantListing = searchParams.get('listing');
   const isLandlord = pathname.startsWith('/landlord');
 
   const [allListings, setAllListings] = useState([]);
@@ -72,8 +74,11 @@ export default function Condition() {
   }, []);
 
   useEffect(() => {
-    if (!listingId && options.length) setListingId(String(options[0].id));
-  }, [options, listingId]);
+    if (!options.length) return;
+    if (listingId && options.some((o) => String(o.id) === String(listingId))) return;
+    const wanted = wantListing && options.find((o) => String(o.id) === String(wantListing));
+    setListingId(String((wanted || options[0]).id));
+  }, [options, listingId, wantListing]);
 
   const openPicker = (useCamera) => {
     const inp = mediaRef.current;
@@ -155,7 +160,7 @@ export default function Condition() {
           <div className="tab-ttl" style={{ color: 'var(--cream)' }}>Property<br /><strong>condition report</strong></div>
         </div>
         <button
-          type="button" onClick={() => navigate(isLandlord ? '/landlord' : '/profile')}
+          type="button" onClick={() => { if (window.history.state?.idx > 0) navigate(-1); else navigate(isLandlord ? '/landlord/workspace' : '/workspace'); }}
           style={{ background: 'rgba(255,255,255,.18)', border: '1.5px solid rgba(255,255,255,.3)', borderRadius: 10, padding: '8px 14px', color: 'var(--cream)', font: "600 12px 'Inter',sans-serif", cursor: 'pointer' }}
         >← Home</button>
       </div>
@@ -206,7 +211,7 @@ export default function Condition() {
           </div>
           <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink2)' }}>
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>I confirm this report is accurate to the best of my knowledge and I have permission to upload these files.</span>
+            <span>I confirm this report is accurate to the best of my knowledge, I have permission to upload these files, and I understand they become part of this property's condition history and may be shared with the owner and future tenants.</span>
           </label>
           <button type="button" className="btn-primary" style={{ marginTop: 14 }} onClick={submit}>Save condition report</button>
           <p style={{ fontSize: 12, marginTop: 8, color: msg.color }}>{msg.text}</p>

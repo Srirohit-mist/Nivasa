@@ -66,6 +66,9 @@ async function fetchProfile(token) {
 }
 
 const LAST_MODE_KEY = 'niv_last_mode';
+const PENDING_KEY = 'niv_pending_path';
+const readPendingPath = () => { try { return sessionStorage.getItem(PENDING_KEY); } catch { return null; } };
+const clearPendingPath = () => { try { sessionStorage.removeItem(PENDING_KEY); } catch { /* ignore */ } };
 const loadLastMode = () => { try { return localStorage.getItem(LAST_MODE_KEY); } catch { return null; } };
 const saveLastMode = (m) => { try { localStorage.setItem(LAST_MODE_KEY, m === 'landlord' ? 'landlord' : 'tenant'); } catch { /* ignore */ } };
 
@@ -73,14 +76,11 @@ function postLoginPath(role, startMode) {
   let here = '/';
   try { here = window.location.pathname || '/'; } catch { /* ignore */ }
   if (here === OAUTH_WEB_PATH) here = '/';
+  /* Return to the page the user was on (for example an enquiry or landlord page). */
+  if (here && here !== '/' && here !== '/discover') return here;
+  if (here === '/discover') return '/discover';
   const last = startMode || loadLastMode() || role || 'tenant';
-  const home = last === 'landlord' ? '/landlord' : '/discover';
-  if (here === '/' || here === '/discover' || here.startsWith('/landlord')) {
-    if (here.startsWith('/landlord')) return last === 'landlord' ? here : home;
-    if (home === '/landlord') return home;
-    return here === '/' ? '/discover' : here;
-  }
-  return here;
+  return last === 'landlord' ? '/landlord' : '/discover';
 }
 
 export function AppProvider({ children }) {
@@ -112,7 +112,10 @@ export function AppProvider({ children }) {
 
   const [lastEvent, setLastEvent] = useState(null);
   const [toast, setToast] = useState('');
+  const [authOpen, setAuthOpen] = useState(false);
+  const [workspaceTick, setWorkspaceTick] = useState(0);
 
+  const pendingPathRef = useRef(null);
   const tokenRef = useRef(null);
   const userRef = useRef(null);
   const roleRef = useRef(null);
@@ -150,6 +153,23 @@ export function AppProvider({ children }) {
     toastTimer.current = setTimeout(() => setToast(''), 2800);
   }, []);
 
+  /* Browsing is login-free. Open the login screen only when an action needs an account.
+     `path` is where the user goes after a successful login. */
+  const openAuth = useCallback((path = null) => {
+    pendingPathRef.current = path || null;
+    try {
+      if (path) sessionStorage.setItem(PENDING_KEY, path);
+      else sessionStorage.removeItem(PENDING_KEY);
+    } catch { /* ignore */ }
+    setAuthOpen(true);
+  }, []);
+
+  const closeAuth = useCallback(() => {
+    pendingPathRef.current = null;
+    clearPendingPath();
+    setAuthOpen(false);
+  }, []);
+
   const remember = useCallback((items) => {
     const arr = Array.isArray(items) ? items : [items];
     const next = new Map(knownRef.current);
@@ -170,17 +190,14 @@ export function AppProvider({ children }) {
     roleRef.current = null;
     setToken(null);
     setUser(null);
-    setListings([]);
-    setListLoading(true);
-    setApplied(EMPTY_FILTERS);
-    appliedRef.current = EMPTY_FILTERS;
-    setStats({ totalListings: 0, localities: 0, noBrokerage: 0, avgRent: 0, verified: 0 });
+    /* Public listings and stats stay loaded so browsing still works after logout. */
     setEnquiries([]);
     setLlListings([]);
     setLlEnquiries([]);
     setLlLoading(true);
     setNeedsProfile(false);
     setPendingProfile(null);
+    setAuthOpen(false);
     setPicked(new Set());
     pickedRef.current = new Set();
     setSaved(new Set());
@@ -188,6 +205,7 @@ export function AppProvider({ children }) {
     setRecent([]);
     knownRef.current = new Map();
     setKnown(new Map());
+    setWorkspaceTick(0);
     listSigRef.current = '';
     statsSigRef.current = '';
     enqSigRef.current = '';
@@ -223,6 +241,13 @@ export function AppProvider({ children }) {
       setUser(profile);
       setNeedsProfile(false);
       setPendingProfile(null);
+      const pending = pendingPathRef.current || readPendingPath();
+      if (pending) {
+        pendingPathRef.current = null;
+        clearPendingPath();
+        setAuthOpen(false);
+        navigate(pending, { replace: true });
+      }
       return profile;
     }
     const meta = session.user?.user_metadata || {};
@@ -233,7 +258,7 @@ export function AppProvider({ children }) {
     setPendingProfile({ name, email });
     setNeedsProfile(true);
     return null;
-  }, []);
+  }, [navigate]);
 
   /* ── Boot: restore the Supabase session ── */
   useEffect(() => {
@@ -342,7 +367,11 @@ export function AppProvider({ children }) {
     setPendingProfile(null);
     setAuthLoading(false);
     saveLastMode(profile.role);
-    navigate(postLoginPath(profile.role, profile.role), { replace: true });
+    const next = pendingPathRef.current || readPendingPath() || postLoginPath(profile.role, profile.role);
+    pendingPathRef.current = null;
+    clearPendingPath();
+    setAuthOpen(false);
+    navigate(next, { replace: true });
   }, [navigate]);
 
   const cancelGoogleProfile = useCallback(async () => {
@@ -367,7 +396,11 @@ export function AppProvider({ children }) {
     setNeedsProfile(false);
     setPendingProfile(null);
     setAuthLoading(false);
-    navigate(postLoginPath(profile.role), { replace: true });
+    const next = pendingPathRef.current || readPendingPath() || postLoginPath(profile.role);
+    pendingPathRef.current = null;
+    clearPendingPath();
+    setAuthOpen(false);
+    navigate(next, { replace: true });
   }, [navigate]);
 
   const register = useCallback(async ({ name, email, phone, password, role }) => {
@@ -399,14 +432,20 @@ export function AppProvider({ children }) {
     setPendingProfile(null);
     setAuthLoading(false);
     saveLastMode(role);
-    navigate(postLoginPath(profile.role, role), { replace: true });
+    const next = pendingPathRef.current || readPendingPath() || postLoginPath(profile.role, role);
+    pendingPathRef.current = null;
+    clearPendingPath();
+    setAuthOpen(false);
+    navigate(next, { replace: true });
   }, [navigate]);
 
   const logout = useCallback(async () => {
     try { await sb.auth.signOut(); } catch { /* ignore */ }
     clearSession();
+    pendingPathRef.current = null;
+    clearPendingPath();
     showToast('Logged out successfully');
-    navigate('/', { replace: true });
+    navigate('/discover', { replace: true });
   }, [clearSession, navigate, showToast]);
 
   /* ── Listings, stats, enquiries, landlord data ── */
@@ -546,12 +585,16 @@ export function AppProvider({ children }) {
     }
   }, [remember]);
 
-  /* Load the signed-in user's data once. Both modes are available, so
-     fetch tenant and landlord data for the same account. */
+  /* Public listings load for every visitor, signed in or not. */
   useEffect(() => {
-    if (!user?.id) return;
     refreshListings(false);
     refreshStats();
+  }, [refreshListings, refreshStats]);
+
+  /* Load the signed-in user's data. Both modes are available for one account. */
+  useEffect(() => {
+    if (!user?.id) return;
+    refreshListings(true);
     refreshMyEnquiries();
     refreshLL(false);
   }, [user?.id]);
@@ -560,15 +603,17 @@ export function AppProvider({ children }) {
      No database schema change is needed. A 60s safety poll + focus refresh
      cover reconnects when the socket is asleep. */
   useEffect(() => {
-    if (!user?.id) return;
     let timer = null;
     const pending = new Set();
 
     const refreshAll = () => {
       refreshListings(true);
       refreshStats();
-      refreshMyEnquiries();
-      refreshLL(true);
+      if (tokenRef.current) {
+        refreshMyEnquiries();
+        refreshLL(true);
+        setWorkspaceTick((t) => t + 1);
+      }
     };
     const flush = () => {
       timer = null;
@@ -577,12 +622,16 @@ export function AppProvider({ children }) {
       if (kinds.has('listing')) {
         refreshListings(true);
         refreshStats();
-        refreshLL(true);
+        if (tokenRef.current) refreshLL(true);
       }
       if (kinds.has('enquiry')) {
-        refreshLL(true);
-        refreshMyEnquiries();
+        if (tokenRef.current) {
+          refreshLL(true);
+          refreshMyEnquiries();
+        }
+        setWorkspaceTick((t) => t + 1);
       }
+      if (kinds.has('workspace')) setWorkspaceTick((t) => t + 1);
     };
 
     const channel = sb.channel('nivasa-live');
@@ -593,7 +642,7 @@ export function AppProvider({ children }) {
         setLastEvent({ ...payload, _t: Date.now() });
         return;
       }
-      if (payload.kind === 'listing' || payload.kind === 'enquiry') {
+      if (payload.kind === 'listing' || payload.kind === 'enquiry' || payload.kind === 'workspace') {
         pending.add(payload.kind);
         if (!timer) timer = setTimeout(flush, 120);
       }
@@ -613,7 +662,7 @@ export function AppProvider({ children }) {
       window.removeEventListener('online', wake);
       sb.removeChannel(channel);
     };
-  }, [user?.id, refreshLL, refreshListings, refreshStats, refreshMyEnquiries]);
+  }, [refreshLL, refreshListings, refreshStats, refreshMyEnquiries]);
 
   /* ── Saved / recent / compare ── */
   const addRecent = useCallback((id) => {
@@ -659,23 +708,25 @@ export function AppProvider({ children }) {
     user, token, authLoading, login, register, logout,
     mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
+    authOpen, openAuth, closeAuth,
     known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries,
     llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked,
     prefs, setPref,
-    lastEvent, toast, showToast,
+    lastEvent, workspaceTick, toast, showToast,
     API_BASE,
   }), [
     user, token, authLoading, login, register, logout,
     mode, switchMode,
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
+    authOpen, openAuth, closeAuth,
     known, remember, ensureListing,
     listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries, llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked, prefs, setPref,
-    lastEvent, toast, showToast,
+    lastEvent, workspaceTick, toast, showToast,
   ]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;

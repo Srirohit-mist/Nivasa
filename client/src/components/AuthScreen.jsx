@@ -19,7 +19,7 @@ const GoogleIcon = () => (
 );
 
 export default function AuthScreen() {
-  const { login, register, signInWithGoogle, showToast } = useApp();
+  const { login, register, signInWithGoogle, showToast, authOpen, closeAuth } = useApp();
 
   const [usage, setUsage] = useState('');
   const [tab, setTab] = useState('login');
@@ -154,6 +154,9 @@ export default function AuthScreen() {
 
   return (
     <div className="auth-ov" id="authOv">
+      {authOpen && (
+        <button type="button" className="auth-back" onClick={closeAuth}>← Back to browsing</button>
+      )}
       <div className="auth-brand">
         <div className="auth-brand-inner">
           <div className="auth-logo">

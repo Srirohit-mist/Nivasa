@@ -432,6 +432,13 @@ app.post('/api/enquiry', auth, async (req, res) => {
     if (error) throw error;
     await broadcastChange({ kind: 'enquiry', action: 'created', id: data.id, listingId: +listingId });
 
+    // Open a private workspace thread between this tenant and the owner.
+    try {
+      if (listing.owner_id && listing.owner_id !== req.user.id) {
+        await ensureThread(listing.id, req.user.id, listing.owner_id);
+      }
+    } catch (threadErr) { console.warn('Thread note:', threadErr.message); }
+
     // Email + WhatsApp: enquiry confirmation to the tenant, new enquiry to the landlord.
     try {
       if (listing.owner_id) {
@@ -520,6 +527,266 @@ app.patch('/api/enquiry/:id/status', auth, requireLandlord, async (req, res) => 
     }
 
     res.json({ success: true, status });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* ═══════════════════════════════════════
+   PROPERTY WORKSPACE — chat, shared media,
+   condition-report history and notice drafts
+═══════════════════════════════════════ */
+const NOTICE_KINDS = ['tenant_vacate','landlord_vacate','maintenance','rent_reminder','other'];
+
+async function ensureThread(listingId, tenantId, landlordId) {
+  const { data: existing } = await supa.from('property_threads').select('*')
+    .eq('listing_id', +listingId).eq('tenant_id', tenantId).maybeSingle();
+  if (existing) return existing;
+  const { data, error } = await supa.from('property_threads').insert({
+    listing_id: +listingId, tenant_id: tenantId, landlord_id: landlordId || null,
+  }).select('*').single();
+  if (error) {
+    const { data: again } = await supa.from('property_threads').select('*')
+      .eq('listing_id', +listingId).eq('tenant_id', tenantId).maybeSingle();
+    if (again) return again;
+    throw error;
+  }
+  return data;
+}
+
+async function signEvidenceMedia(media) {
+  return Promise.all((Array.isArray(media) ? media : []).map(async (item) => {
+    if (!item || !item.path) return item;
+    if (item.url) return item;
+    const { data } = await supa.storage.from('nivasa-evidence').createSignedUrl(item.path, 3600);
+    return { ...item, url: data?.signedUrl || null };
+  }));
+}
+
+async function workspaceMessage(row) {
+  return {
+    id: row.id,
+    threadId: row.thread_id,
+    senderId: row.sender_id,
+    senderRole: row.sender_role,
+    kind: row.kind,
+    body: row.body || '',
+    media: await signEvidenceMedia(row.media || []),
+    meta: row.meta || {},
+    reportId: row.report_id || null,
+    createdAt: row.created_at,
+  };
+}
+
+async function lastThreadMessage(threadId) {
+  const { data } = await supa.from('thread_messages')
+    .select('body, kind, created_at').eq('thread_id', threadId)
+    .order('created_at', { ascending: false }).limit(1).maybeSingle();
+  return data || null;
+}
+
+async function loadThreadForUser(threadId, userId) {
+  const { data: thread, error } = await supa.from('property_threads').select('*').eq('id', threadId).maybeSingle();
+  if (error) throw error;
+  if (!thread) return null;
+  const { data: listing } = await supa.from('listings')
+    .select('id, title, locality, owner_id, owner_name, owner_phone').eq('id', thread.listing_id).maybeSingle();
+  if (!listing) return null;
+  const isLandlord = listing.owner_id === userId;
+  const isTenant = thread.tenant_id === userId;
+  if (!isLandlord && !isTenant) return null;
+  return { thread, listing, role: isLandlord ? 'landlord' : 'tenant' };
+}
+
+async function counterpartName(role, listing, thread) {
+  if (role === 'tenant') return listing.owner_name || 'Owner';
+  try {
+    const { data: enq } = await supa.from('enquiries').select('name')
+      .eq('listing_id', thread.listing_id).eq('tenant_id', thread.tenant_id)
+      .order('sent_at', { ascending: false }).limit(1).maybeSingle();
+    if (enq?.name) return enq.name;
+    const { data: prof } = await supa.from('profiles').select('name').eq('id', thread.tenant_id).maybeSingle();
+    return prof?.name || 'Tenant';
+  } catch { return 'Tenant'; }
+}
+
+/* Phone of the other person in a thread, used for the free WhatsApp button. */
+async function counterpartPhone(role, listing, thread) {
+  try {
+    if (role === 'tenant') return listing.owner_phone || '';
+    const { data: enq } = await supa.from('enquiries').select('phone')
+      .eq('listing_id', thread.listing_id).eq('tenant_id', thread.tenant_id)
+      .order('sent_at', { ascending: false }).limit(1).maybeSingle();
+    if (enq?.phone) return enq.phone;
+    const { data: prof } = await supa.from('profiles').select('phone').eq('id', thread.tenant_id).maybeSingle();
+    return prof?.phone || '';
+  } catch { return ''; }
+}
+
+/* GET /api/workspace?mode=tenant|landlord — my conversation list */
+app.get('/api/workspace', auth, async (req, res) => {
+  try {
+    const mode = req.query.mode === 'landlord' ? 'landlord' : 'tenant';
+    if (mode === 'tenant') {
+      // Every enquiry opens a thread. Backfill threads for older enquiries.
+      const { data: enqs } = await supa.from('enquiries').select('listing_id').eq('tenant_id', req.user.id);
+      const ids = [...new Set((enqs || []).map(e => e.listing_id).filter(Boolean))];
+      if (ids.length) {
+        const { data: ls } = await supa.from('listings').select('id, owner_id').in('id', ids);
+        for (const l of (ls || [])) {
+          if (l.owner_id && l.owner_id !== req.user.id) {
+            try { await ensureThread(l.id, req.user.id, l.owner_id); } catch { /* note below */ }
+          }
+        }
+      }
+      const { data: rows, error } = await supa.from('property_threads').select('*')
+        .eq('tenant_id', req.user.id).order('updated_at', { ascending: false });
+      if (error) throw error;
+      const list = rows || [];
+      const listingIds = [...new Set(list.map(t => t.listing_id))];
+      const lmap = new Map();
+      if (listingIds.length) {
+        const { data: ls } = await supa.from('listings').select('id, title, locality, owner_name').in('id', listingIds);
+        (ls || []).forEach(l => lmap.set(l.id, l));
+      }
+      const out = [];
+      for (const t of list) {
+        const l = lmap.get(t.listing_id);
+        if (!l) continue;
+        const last = await lastThreadMessage(t.id);
+        out.push({
+          id: t.id, listingId: t.listing_id, listingTitle: l.title, listingLocality: l.locality,
+          counterpartName: l.owner_name || 'Owner', role: 'tenant', updatedAt: t.updated_at,
+          lastBody: last?.body || '', lastKind: last?.kind || '', lastAt: last?.created_at || null,
+        });
+      }
+      return res.json({ mode, threads: out, listings: [] });
+    }
+
+    const { data: ls, error: lsErr } = await supa.from('listings')
+      .select('id, title, locality, owner_name').eq('owner_id', req.user.id).order('created_at', { ascending: false });
+    if (lsErr) throw lsErr;
+    const listings = ls || [];
+    const ids = listings.map(l => l.id);
+    let threads = [];
+    if (ids.length) {
+      const { data, error } = await supa.from('property_threads').select('*')
+        .in('listing_id', ids).order('updated_at', { ascending: false });
+      if (error) throw error;
+      threads = data || [];
+    }
+    const lmap = new Map(listings.map(l => [l.id, l]));
+    const enqNames = new Map();
+    if (ids.length) {
+      const { data: enqs } = await supa.from('enquiries').select('listing_id, tenant_id, name')
+        .in('listing_id', ids).order('sent_at', { ascending: true });
+      (enqs || []).forEach(e => { if (e.tenant_id) enqNames.set(`${e.listing_id}:${e.tenant_id}`, e.name); });
+    }
+    const out = [];
+    for (const t of threads) {
+      const l = lmap.get(t.listing_id);
+      if (!l) continue;
+      const last = await lastThreadMessage(t.id);
+      const { data: prof } = await supa.from('profiles').select('name').eq('id', t.tenant_id).maybeSingle();
+      out.push({
+        id: t.id, listingId: t.listing_id, listingTitle: l.title, listingLocality: l.locality,
+        counterpartName: enqNames.get(`${t.listing_id}:${t.tenant_id}`) || prof?.name || 'Tenant',
+        role: 'landlord', updatedAt: t.updated_at,
+        lastBody: last?.body || '', lastKind: last?.kind || '', lastAt: last?.created_at || null,
+      });
+    }
+    res.json({ mode, threads: out, listings: listings.map(l => ({ id: l.id, title: l.title, locality: l.locality })) });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* GET /api/workspace/:threadId — one conversation with media, reports and history */
+app.get('/api/workspace/:threadId', auth, async (req, res) => {
+  try {
+    const access = await loadThreadForUser(req.params.threadId, req.user.id);
+    if (!access) return res.status(404).json({ error: 'Workspace not found.' });
+    const { thread, listing, role } = access;
+    const { data: msgs, error: msgErr } = await supa.from('thread_messages').select('*')
+      .eq('thread_id', thread.id).order('created_at', { ascending: true }).limit(500);
+    if (msgErr) throw msgErr;
+    const messages = [];
+    for (const m of (msgs || [])) messages.push(await workspaceMessage(m));
+
+    // Condition history: this listing plus earlier listings of the same property name + locality.
+    let allIds = [listing.id];
+    try {
+      const { data: siblings } = await supa.from('listings').select('id')
+        .eq('locality', listing.locality).ilike('title', listing.title);
+      allIds = [...new Set([listing.id, ...((siblings || []).map(s => s.id))])];
+    } catch { /* ignore */ }
+    const { data: reports, error: repErr } = await supa.from('condition_reports').select('*')
+      .in('listing_id', allIds).order('created_at', { ascending: false });
+    if (repErr) throw repErr;
+    const safeReports = await Promise.all((reports || []).map(async (r) => ({
+      id: r.id,
+      reportType: r.report_type,
+      area: r.area,
+      description: r.description,
+      createdAt: r.created_at,
+      mine: r.submitted_by === req.user.id,
+      submittedByOwner: r.submitted_by === listing.owner_id,
+      earlierListing: r.listing_id !== listing.id,
+      evidence: await signEvidenceMedia((r.evidence || []).map((x) => ({
+        path: x.path, filename: x.filename || 'evidence', mime: x.mime || ''
+      }))),
+    })));
+
+    res.json({
+      role,
+      counterpartName: await counterpartName(role, listing, thread),
+      counterpartPhone: await counterpartPhone(role, listing, thread),
+      listing: { id: listing.id, title: listing.title, locality: listing.locality },
+      thread: { id: thread.id, listingId: thread.listing_id, createdAt: thread.created_at },
+      messages,
+      reports: safeReports,
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* POST /api/workspace/:threadId/messages — chat text and/or photos & videos */
+app.post('/api/workspace/:threadId/messages', auth, async (req, res) => {
+  try {
+    const access = await loadThreadForUser(req.params.threadId, req.user.id);
+    if (!access) return res.status(404).json({ error: 'Workspace not found.' });
+    const { thread, listing, role } = access;
+    const text = String(req.body?.text || '').trim().slice(0, 4000);
+    const media = Array.isArray(req.body?.media) ? req.body.media.slice(0, 6)
+      .filter(item => item && typeof item.path === 'string' && item.path.startsWith(`evidence/${req.user.id}/`))
+      .map(item => ({
+        path: item.path, filename: String(item.filename || 'file').slice(0, 180),
+        mime: item.mime || '', bytes: +item.bytes || 0, sha256: item.sha256,
+      })) : [];
+    if (!text && !media.length) return res.status(400).json({ error: 'Write a message or attach a photo or video.' });
+    const { data, error } = await supa.from('thread_messages').insert({
+      thread_id: thread.id, sender_id: req.user.id, sender_role: role,
+      kind: media.length ? 'media' : 'text', body: text, media,
+    }).select().single();
+    if (error) throw error;
+    await supa.from('property_threads').update({ updated_at: new Date().toISOString() }).eq('id', thread.id);
+    await broadcastChange({ kind: 'workspace', threadId: thread.id, listingId: listing.id });
+    res.status(201).json(await workspaceMessage(data));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/* POST /api/workspace/:threadId/notices — draft and share a notice in the conversation */
+app.post('/api/workspace/:threadId/notices', auth, async (req, res) => {
+  try {
+    const access = await loadThreadForUser(req.params.threadId, req.user.id);
+    if (!access) return res.status(404).json({ error: 'Workspace not found.' });
+    const { thread, listing, role } = access;
+    const noticeType = NOTICE_KINDS.includes(req.body?.noticeType) ? req.body.noticeType : 'other';
+    const noticeText = String(req.body?.noticeText || '').trim().slice(0, 8000);
+    if (noticeText.length < 10) return res.status(400).json({ error: 'Write the notice text first.' });
+    const { data, error } = await supa.from('thread_messages').insert({
+      thread_id: thread.id, sender_id: req.user.id, sender_role: role,
+      kind: 'notice', body: noticeText, media: [], meta: { noticeType },
+    }).select().single();
+    if (error) throw error;
+    await supa.from('property_threads').update({ updated_at: new Date().toISOString() }).eq('id', thread.id);
+    await broadcastChange({ kind: 'workspace', threadId: thread.id, listingId: listing.id });
+    res.status(201).json(await workspaceMessage(data));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -714,10 +981,28 @@ app.post('/api/condition-reports', auth, async (req, res) => {
       listing_id: +listingId, submitted_by: req.user.id, report_type: reportType,
       area: String(area).trim().slice(0, 160), description: String(description).trim().slice(0, 5000),
       evidence: safeEvidence, consented_at: new Date().toISOString(),
-    }).select().single();
+        }).select().single();
     if (error) throw error;
+
+    // Link the report to the tenant's workspace chat for this property.
+    try {
+      const { data: thread } = await supa.from('property_threads').select('id')
+        .eq('listing_id', +listingId).eq('tenant_id', req.user.id).maybeSingle();
+      if (thread) {
+        const label = reportType === 'move_in' ? 'Move-in condition report' : reportType === 'move_out' ? 'Move-out condition report' : 'Maintenance report';
+        await supa.from('thread_messages').insert({
+          thread_id: thread.id, sender_id: req.user.id, sender_role: 'tenant', kind: 'condition',
+          body: `${label} · ${String(area).trim().slice(0, 160)}`, report_id: data.id,
+        });
+        await supa.from('property_threads').update({ updated_at: new Date().toISOString() }).eq('id', thread.id);
+        await broadcastChange({ kind: 'workspace', threadId: thread.id, listingId: +listingId });
+      }
+    } catch (linkErr) { console.warn('Condition link note:', linkErr.message); }
+
     res.status(201).json(data);
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
 });
 
 app.get('/api/condition-reports', auth, async (req, res) => {

@@ -38,6 +38,9 @@ export function TenantNav() {
       <NavItem id="nav-compare" active={is('/compare')} badge={picked.size || ''} label="Compare" onClick={() => navigate('/compare')}>
         <svg {...svgProps}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
       </NavItem>
+      <NavItem id="nav-workspace" active={is('/workspace')} label="Workspace" onClick={() => navigate('/workspace')}>
+        <svg {...svgProps}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
+      </NavItem>
       <NavItem id="nav-split" active={is('/split')} label="Split" onClick={() => navigate('/split')}>
         <svg {...svgProps}><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>
       </NavItem>
@@ -73,6 +76,9 @@ export function LandlordNav() {
       </NavItem>
       <NavItem id="nav-ll-enquiries" active={is('/landlord/enquiries')} badge={pending || ''} label="Enquiries" onClick={() => navigate('/landlord/enquiries')}>
         <svg {...svgProps}><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg>
+      </NavItem>
+      <NavItem id="nav-ll-workspace" active={is('/landlord/workspace')} label="Workspace" onClick={() => navigate('/landlord/workspace')}>
+        <svg {...svgProps}><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
       </NavItem>
       <NavItem id="nav-ll-rent" active={is('/landlord/rent')} label="Rent" onClick={() => navigate('/landlord/rent')}>
         <svg {...svgProps}><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>

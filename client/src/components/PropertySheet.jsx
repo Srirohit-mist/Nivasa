@@ -11,7 +11,7 @@ export default function PropertySheet() {
   const location = useLocation();
   const {
     user, known, ensureListing, listings, saved, picked,
-    toggleSaved, togglePicked, addRecent, showToast,
+    toggleSaved, togglePicked, addRecent, showToast, openAuth,
   } = useApp();
 
   const listing = known.get(numId);
@@ -34,7 +34,7 @@ export default function PropertySheet() {
   useEffect(() => { setGalIdx(0); }, [numId]);
 
   const close = () => {
-    if (location.state?.backgroundLocation) navigate(-1);
+    if (location.state?.backgroundLocation || location.state?.from) navigate(-1);
     else navigate(location.pathname.startsWith('/landlord') ? '/landlord' : '/discover', { replace: true });
   };
 
@@ -118,7 +118,11 @@ export default function PropertySheet() {
   };
 
   const openEnquiry = () => {
-    navigate(`/property/${listing.id}/enquire`, { state: { backgroundLocation: location.state?.backgroundLocation } });
+    /* Login is needed only at this step. After login the enquiry form opens. */
+    if (!user) { openAuth(`/property/${listing.id}/enquire`); return; }
+    navigate(`/property/${listing.id}/enquire`, {
+      state: { backgroundLocation: location.state?.backgroundLocation, from: location.state?.from },
+    });
   };
 
   const openOther = (sid) => {

@@ -17,6 +17,7 @@ import Profile from './pages/Profile.jsx';
 import Split from './pages/Split.jsx';
 import Agreement from './pages/Agreement.jsx';
 import Condition from './pages/Condition.jsx';
+import Workspace from './pages/Workspace.jsx';
 import { LandlordAdd, LandlordEnquiries, LandlordHome, LandlordListings, LandlordRent } from './pages/Landlord.jsx';
 import PropertySheet from './components/PropertySheet.jsx';
 import EnquiryModal from './components/EnquiryModal.jsx';
@@ -31,8 +32,34 @@ function BootSplash() {
   );
 }
 
+/* Browsing is free. This gate shows only on pages that need an account. */
+function LoginGate() {
+  const { openAuth } = useApp();
+  const navigate = useNavigate();
+  return (
+    <div className="gate-wrap">
+      <div className="gate-card">
+        <div style={{ fontSize: 42, marginBottom: 8 }}>🔐</div>
+        <div className="gate-ttl">Log in to continue</div>
+        <p className="gate-sub">
+          Searching homes is free. Log in only when you want to enquire, open a property workspace, or list your property.
+        </p>
+        <button type="button" className="btn-primary" onClick={() => openAuth()}>Log in or create account</button>
+        <button type="button" className="btn-ghost" style={{ marginTop: 8 }} onClick={() => navigate('/discover')}>← Continue browsing</button>
+      </div>
+    </div>
+  );
+}
+
+function Authed({ children }) {
+  const { user, authLoading } = useApp();
+  if (authLoading) return <BootSplash />;
+  if (user) return children;
+  return <LoginGate />;
+}
+
 function Shell() {
-  const { user, authLoading, needsProfile, showToast } = useApp();
+  const { user, authLoading, needsProfile, authOpen, showToast } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const locRef = useRef(location);
@@ -53,13 +80,13 @@ function Shell() {
       if (runBackHandler()) return;
       const u = userRef.current;
       const now = Date.now();
-      if (!u) {
+      const path = locRef.current.pathname;
+      const home = u && path.startsWith('/landlord') ? '/landlord' : '/discover';
+      if (!u && path === '/discover') {
         if (now - lastBack.current < 2000) CapApp.minimizeApp();
         else { lastBack.current = now; showToast('Press back again to go home'); }
         return;
       }
-      const path = locRef.current.pathname;
-      const home = path.startsWith('/landlord') ? '/landlord' : '/discover';
       if (path !== home) {
         if (window.history.state?.idx > 0) navigate(-1);
         else navigate(home, { replace: true });
@@ -80,21 +107,12 @@ function Shell() {
 
   if (authLoading) return <BootSplash />;
 
-  if (!user) {
-    return (
-      <>
-        {needsProfile ? <GoogleFinish /> : <AuthScreen />}
-        <Toast />
-      </>
-    );
-  }
-
   /* One account can use both modes. The URL decides the active mode:
      /landlord* is landlord mode, every other path is tenant mode. */
-  const isLandlord = location.pathname.startsWith('/landlord');
+  const isLandlord = !!user && location.pathname.startsWith('/landlord');
   const fallback = isLandlord ? '/landlord' : '/discover';
   const lastMode = (() => { try { return localStorage.getItem('niv_last_mode'); } catch { return null; } })();
-  const home = (lastMode || user.role) === 'landlord' ? '/landlord' : '/discover';
+  const home = user ? ((lastMode || user.role) === 'landlord' ? '/landlord' : '/discover') : '/discover';
   const bg = location.state?.backgroundLocation;
 
   return (
@@ -108,15 +126,17 @@ function Shell() {
         <Route path="/compare" element={<Compare />} />
         <Route path="/split" element={<Split />} />
         <Route path="/agreement" element={<Agreement />} />
-        <Route path="/profile" element={<Profile />} />
-        <Route path="/condition" element={<Condition />} />
-        <Route path="/landlord" element={<LandlordHome />} />
-        <Route path="/landlord/listings" element={<LandlordListings />} />
-        <Route path="/landlord/enquiries" element={<LandlordEnquiries />} />
-        <Route path="/landlord/add" element={<LandlordAdd />} />
-        <Route path="/landlord/rent" element={<LandlordRent />} />
+        <Route path="/profile" element={<Authed><Profile /></Authed>} />
+        <Route path="/condition" element={<Authed><Condition /></Authed>} />
+        <Route path="/workspace" element={<Authed><Workspace /></Authed>} />
+        <Route path="/landlord" element={<Authed><LandlordHome /></Authed>} />
+        <Route path="/landlord/listings" element={<Authed><LandlordListings /></Authed>} />
+        <Route path="/landlord/enquiries" element={<Authed><LandlordEnquiries /></Authed>} />
+        <Route path="/landlord/add" element={<Authed><LandlordAdd /></Authed>} />
+        <Route path="/landlord/rent" element={<Authed><LandlordRent /></Authed>} />
+        <Route path="/landlord/workspace" element={<Authed><Workspace /></Authed>} />
         <Route path="/property/:id" element={<PropertySheet />} />
-        <Route path="/property/:id/enquire" element={<><PropertySheet /><EnquiryModal /></>} />
+        <Route path="/property/:id/enquire" element={<Authed><PropertySheet /><EnquiryModal /></Authed>} />
         <Route path="*" element={<Navigate to={fallback} replace />} />
       </Routes>
 
@@ -130,6 +150,8 @@ function Shell() {
 
       {isLandlord ? <LandlordNav /> : <TenantNav />}
       {!isLandlord && <CompareBar />}
+      {needsProfile && <GoogleFinish />}
+      {!user && authOpen && <AuthScreen />}
       <Toast />
     </>
   );

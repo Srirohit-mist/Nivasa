@@ -114,3 +114,39 @@ create table if not exists public.agreement_drafts (
 alter table public.tenant_private_data enable row level security;
 alter table public.condition_reports enable row level security;
 alter table public.agreement_drafts enable row level security;
+
+-- PROPERTY WORKSPACE — one thread per tenant and listing. Holds the chat
+-- between the tenant and the landlord, shared photos/videos, linked condition
+-- reports and drafted notices. Only the two parties can read a thread.
+create table if not exists public.property_threads (
+  id           uuid primary key default gen_random_uuid(),
+  listing_id   bigint not null references public.listings(id) on delete cascade,
+  tenant_id    uuid not null references public.profiles(id) on delete cascade,
+  landlord_id  uuid references public.profiles(id) on delete set null,
+  created_at   timestamptz default now(),
+  updated_at   timestamptz default now(),
+  unique (listing_id, tenant_id)
+);
+
+create table if not exists public.thread_messages (
+  id           uuid primary key default gen_random_uuid(),
+  thread_id    uuid not null references public.property_threads(id) on delete cascade,
+  sender_id    uuid references public.profiles(id) on delete set null,
+  sender_role  text not null default 'tenant' check (sender_role in ('tenant','landlord','system')),
+  kind         text not null default 'text' check (kind in ('text','media','condition','notice','system')),
+  body         text not null default '',
+  media        jsonb not null default '[]',
+  meta         jsonb not null default '{}',
+  report_id    uuid references public.condition_reports(id) on delete set null,
+  created_at   timestamptz default now()
+);
+
+create index if not exists idx_thread_messages_thread on public.thread_messages (thread_id, created_at);
+create index if not exists idx_property_threads_tenant on public.property_threads (tenant_id);
+
+-- Shared media and condition reports become the property's condition history
+-- and can be shown to future tenants. Personal identity documents must not be
+-- uploaded there (see Terms & Conditions and Privacy Notice in the app).
+alter table public.condition_reports alter column submitted_by drop not null;
+alter table public.property_threads enable row level security;
+alter table public.thread_messages enable row level security;

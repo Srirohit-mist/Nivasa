@@ -30,7 +30,7 @@ export default function EnquiryModal() {
 
   const close = () => {
     if (location.state?.backgroundLocation) navigate(-1);
-    else navigate(`/property/${numId}`, { replace: true });
+    else navigate(`/property/${numId}`, { replace: true, state: location.state?.from ? { from: location.state.from } : undefined });
   };
 
   const submit = async () => {
@@ -82,6 +82,7 @@ export default function EnquiryModal() {
             </p>
             <p style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Your phone: +91 {sentPhone}</p>
             <button type="button" className="btn-primary" style={{ marginTop: 18 }} onClick={close}>Done ✔</button>
+            <button type="button" className="btn-ghost" style={{ marginTop: 8 }} onClick={() => navigate('/workspace')}>💬 Open property workspace</button>
             {listing?.ownerPhone ? (
               <button type="button" className="btn-ghost" style={{ marginTop: 8 }} onClick={() => { waOwner(); close(); }}>💬 Also message on WhatsApp</button>
             ) : null}

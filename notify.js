@@ -1,9 +1,16 @@
-/* Enquiry notifications: email through Resend, WhatsApp through Sent.
+/* Enquiry notifications: email through Brevo or Resend, WhatsApp through Sent.
    Every send is best-effort. A missing key or a provider error is logged and
    never fails the API request that triggered it.
 
+   Email provider: Brevo is used first when BREVO_API_KEY is set (free plan,
+   300 emails/day, needs only a verified sender email). Resend is the fallback.
+   WhatsApp: Sent API is optional. When it is not set, the app shows free
+   "Message on WhatsApp" buttons that open WhatsApp with a ready text.
+
    Environment variables:
-     RESEND_API_KEY                      Resend API key (email)
+     BREVO_API_KEY                       Brevo API key (free email, used first)
+     BREVO_FROM                          Verified Brevo sender, e.g. "Nivasa <you@gmail.com>"
+     RESEND_API_KEY                      Resend API key (fallback email)
      RESEND_FROM                         Verified sender, e.g. "Nivasa <hello@yourdomain.com>"
      SENT_API_KEY                        Sent API key (WhatsApp)
      SENT_WA_TEMPLATE_ENQUIRY_SENT       WhatsApp template slug sent to the tenant after an enquiry
@@ -14,6 +21,15 @@
 
 const appUrl = () => (process.env.APP_URL || 'https://nivasa-tau.vercel.app').replace(/\/$/, '');
 const resendFrom = () => process.env.RESEND_FROM || 'Nivasa <onboarding@resend.dev>';
+const brevoFrom = () => process.env.BREVO_FROM || process.env.EMAIL_FROM || 'Nivasa <noreply@example.com>';
+
+/* "Name <email>" -> { name, email } */
+function parseAddress(value) {
+  const raw = String(value || '').trim();
+  const m = raw.match(/^(.*)<([^>]+)>\s*$/);
+  if (m) return { name: (m[1] || '').trim().replace(/^"|"$/g, '') || 'Nivasa', email: m[2].trim() };
+  return { name: 'Nivasa', email: raw };
+}
 const waTemplates = () => ({
   enquirySent: process.env.SENT_WA_TEMPLATE_ENQUIRY_SENT || 'enquiry_sent',
   enquiryReceived: process.env.SENT_WA_TEMPLATE_ENQUIRY_RECEIVED || 'new_enquiry',
@@ -58,8 +74,19 @@ async function postJson(url, headers, body, label) {
 }
 
 async function sendEmail({ to, subject, html, text }) {
+  if (!to) return false;
+  const brevoKey = process.env.BREVO_API_KEY;
+  if (brevoKey) {
+    return postJson('https://api.brevo.com/v3/smtp/email', { 'api-key': brevoKey }, {
+      sender: parseAddress(brevoFrom()),
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    }, 'notify:brevo');
+  }
   const key = process.env.RESEND_API_KEY;
-  if (!key || !to) return false;
+  if (!key) return false;
   return postJson('https://api.resend.com/emails', { Authorization: 'Bearer ' + key }, {
     from: resendFrom(), to: [to], subject, html, text,
   }, 'notify:email');
@@ -173,7 +200,13 @@ async function notifyEnquiryStatus({ status, tenant, listing }) {
 }
 
 function notificationConfig() {
-  return { email: !!process.env.RESEND_API_KEY, whatsapp: !!process.env.SENT_API_KEY };
+  const emailProvider = process.env.BREVO_API_KEY ? 'brevo' : (process.env.RESEND_API_KEY ? 'resend' : null);
+  return {
+    email: !!emailProvider,
+    emailProvider,
+    whatsapp: !!process.env.SENT_API_KEY,
+    whatsappFreeLink: true,
+  };
 }
 
 module.exports = { notifyEnquiryCreated, notifyEnquiryStatus, notificationConfig, toE164 };

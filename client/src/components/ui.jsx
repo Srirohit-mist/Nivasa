@@ -96,13 +96,14 @@ export function LegalModal({ kind, onClose }) {
           <h2 style={{ fontFamily: 'Fraunces, serif', margin: '8px 0 12px' }}>{isPrivacy ? 'Privacy Notice' : 'Terms & Conditions'}</h2>
           {isPrivacy ? (
             <>
-              <p>We collect the account information, listing data, enquiries, files and drafts you submit to provide Nivasa. Private condition evidence is stored in a private bucket and made available only through authorized report access. Public listing photos may be visible with their listing.</p>
-              <p>Do not upload sensitive identity documents unless a verified feature specifically requests them. You can delete your own condition reports and associated evidence from the app. Contact the operator to request account-data deletion or correction.</p>
+              <p>We collect the account information, listing data, enquiries, chats, files and drafts you submit to provide Nivasa. Property workspace chats are visible only to the tenant and the landlord of that property. Condition reports, photos and videos are stored in a private bucket and shared with the current owner and future tenants as part of the property's condition history. Public listing photos may be visible with their listing.</p>
+              <p>Do not upload identity documents, bank details, OTPs or other sensitive personal data to chats, condition reports or property records. Personal contact details are shown only to the other party of a conversation. You can delete your own condition reports and associated evidence from the app. Contact the operator to request account-data deletion or correction.</p>
             </>
           ) : (
             <>
               <p>Nivasa helps users organize rental information. It does not provide legal advice, guarantee a listing, decide disputes, certify identity, or guarantee a deposit refund. Users are responsible for reviewing listings, agreements, payments and communications before relying on them.</p>
-              <p>Agreement output is a draft only; it is not an e-stamp, notarisation, legal certificate or proof of acceptance. Use a qualified lawyer for binding agreements and high-stakes disputes.</p>
+              <p>Agreement and notice output is a draft only; it is not an e-stamp, notarisation, legal certificate or proof of acceptance. Use a qualified lawyer for binding agreements and high-stakes disputes.</p>
+              <p>When you record or upload photos, videos or condition reports for a property, you confirm that you have permission to do so. These records become part of the property's condition history and may be shown to the current owner and to future tenants of that property. Keep personal information out of the media and text you upload.</p>
             </>
           )}
           <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 16 }}>Prototype notice — have this text reviewed by a qualified privacy and legal professional before public launch.</p>
