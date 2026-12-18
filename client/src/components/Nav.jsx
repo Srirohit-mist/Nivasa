@@ -109,8 +109,17 @@ export function TenantNav() {
             <NavItem id="nav-map" active={is('/map')} label="Map" onClick={() => navigate('/map')}>
               <svg {...svgProps}><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" /><line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" /></svg>
             </NavItem>
+            <NavItem id="nav-match-desk" active={is('/match')} label="Match" onClick={() => navigate('/match')}>
+              {ICONS.match}
+            </NavItem>
             <NavItem id="nav-compare" active={is('/compare')} badge={picked.size || ''} label="Compare" onClick={() => navigate('/compare')}>
               <svg {...svgProps}><line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" /></svg>
+            </NavItem>
+            <NavItem id="nav-ws-desk" active={is('/workspace')} label="Workspace" onClick={() => navigate('/workspace')}>
+              {ICONS.workspace}
+            </NavItem>
+            <NavItem id="nav-split-desk" active={is('/split')} label="Split" onClick={() => navigate('/split')}>
+              {ICONS.split}
             </NavItem>
             <NavItem id="nav-profile" active={is('/profile')} badge={saved.size || ''} label="Profile" onClick={() => navigate('/profile')}>
               <svg {...svgProps}><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
@@ -120,6 +129,18 @@ export function TenantNav() {
             </NavItem>
           </div>
           <div className="nav-right">
+            {user?.isAdmin && (
+              <button type="button" className={'nav-capsule' + (is('/admin') ? ' solid' : '')} onClick={() => navigate('/admin')}>
+                Admin
+              </button>
+            )}
+            <button
+              type="button"
+              className="nav-capsule"
+              onClick={() => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); }}
+            >
+              Landlord
+            </button>
             {user ? (
               <button type="button" className="nav-capsule" onClick={onLogout}>Log out</button>
             ) : (
@@ -180,11 +201,25 @@ export function LandlordNav() {
             <NavItem id="nav-ll-enquiries" active={is('/landlord/enquiries')} badge={pending || ''} label="Enquiries" onClick={() => navigate('/landlord/enquiries')}>
               <svg {...svgProps}><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" /><polyline points="22,6 12,13 2,6" /></svg>
             </NavItem>
+            <NavItem id="nav-ll-ws-desk" active={is('/landlord/workspace')} label="Workspace" onClick={() => navigate('/landlord/workspace')}>
+              {ICONS.workspace}
+            </NavItem>
+            <NavItem id="nav-ll-rent-desk" active={is('/landlord/rent')} label="Rent" onClick={() => navigate('/landlord/rent')}>
+              {ICONS.rent}
+            </NavItem>
             <NavItem id="nav-ll-more" active={moreActive || moreOpen} label="Menu" onClick={() => setMoreOpen(true)}>
               {ICONS.menu}
             </NavItem>
           </div>
           <div className="nav-right">
+            {user?.isAdmin && (
+              <button type="button" className={'nav-capsule' + (is('/admin') ? ' solid' : '')} onClick={() => navigate('/admin')}>
+                Admin
+              </button>
+            )}
+            <button type="button" className="nav-capsule" onClick={() => switchMode('tenant')}>
+              Tenant
+            </button>
             <button type="button" className="nav-capsule" onClick={onLogout}>Log out</button>
           </div>
         </div>

@@ -80,20 +80,24 @@ export default function MapView() {
           <div style={{ background: 'rgba(127,185,154,.25)', color: 'var(--mint)', font: "700 12px 'Inter',sans-serif", padding: '5px 11px', borderRadius: 999, flexShrink: 0 }}>{listings.length} homes</div>
         </div>
       </div>
-      <div id="mapview" ref={mapElRef} />
-      <div className="map-list-strip" id="mapListStrip">
-        {listings.map((l) => (
-          <div
-            className={'map-mini-card' + (activeId === l.id ? ' active' : '')}
-            key={l.id}
-            onClick={() => openListing(l)}
-          >
-            <div className="map-mini-thumb">{TI[l.type] || '🏠'}<Photo src={l.photoUrls && l.photoUrls[0]} alt={l.title} /></div>
-            <div className="map-mini-name">{l.title}</div>
-            <div className="map-mini-loc">📍 {l.locality}</div>
-            <div className="map-mini-price">{inr(l.rent)}/mo</div>
-          </div>
-        ))}
+      <div className="map-body">
+        <div id="mapview" ref={mapElRef} />
+        <div className="map-list-strip" id="mapListStrip">
+          {listings.map((l) => (
+            <div
+              className={'map-mini-card' + (activeId === l.id ? ' active' : '')}
+              key={l.id}
+              onClick={() => openListing(l)}
+            >
+              <div className="map-mini-thumb">{TI[l.type] || '🏠'}<Photo src={l.photoUrls && l.photoUrls[0]} alt={l.title} /></div>
+              <div className="map-mini-body">
+                <div className="map-mini-name">{l.title}</div>
+                <div className="map-mini-loc">📍 {l.locality} · {l.bhk} BHK</div>
+                <div className="map-mini-price">{inr(l.rent)}/mo</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

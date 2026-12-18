@@ -410,7 +410,8 @@ export default function Workspace() {
           <div className="sp-empty">Loading conversation…</div>
         ) : detail ? (
           <>
-            <div className="ws-card">
+            <div className="ws-desk-layout">
+              <div className="ws-card">
               <div className="ws-thread-hdr">
                 <div style={{ minWidth: 0 }}>
                   <div className="ws-thread-name">{detail.listing.title}</div>
@@ -555,6 +556,7 @@ export default function Workspace() {
               <div className="ws-note">
                 🔒 Condition reports, photos and videos form this property's condition history and may be shared with the current owner and future tenants of this property. Do not upload ID proofs, bank details or other sensitive personal data. Chats are visible only to the tenant and owner.
               </div>
+            </div>
             </div>
           </>
         ) : (

@@ -88,46 +88,54 @@ export default function Agreement() {
         </div>
       </div>
 
-      <div style={{ padding: '14px 16px 0' }}>
-        <div className="section-box">
-          <div className="sb-title">🏢 Landlord details</div>
-          <div className="f-group"><div className="f-label">Landlord name</div><input className="f-input" id="ag-ll-name" placeholder="e.g. Ramesh Kumar" value={d.llName} onChange={set('llName')} /></div>
-          <div className="f-group"><div className="f-label">Landlord address</div><input className="f-input" id="ag-ll-addr" placeholder="Permanent address" value={d.llAddr} onChange={set('llAddr')} /></div>
-          <div className="f-group"><div className="f-label">Contact number</div><input className="f-input" id="ag-ll-phone" type="tel" inputMode="numeric" placeholder="9876543210" value={d.llPhone} onChange={set('llPhone')} /></div>
-        </div>
-        <div className="section-box">
-          <div className="sb-title">🏠 Tenant details</div>
-          <div className="f-group"><div className="f-label">Tenant name</div><input className="f-input" id="ag-ten-name" placeholder="e.g. Rahul Sharma" value={d.tenName} onChange={set('tenName')} /></div>
-          <div className="f-group"><div className="f-label">Tenant permanent address</div><input className="f-input" id="ag-ten-addr" placeholder="Home town address" value={d.tenAddr} onChange={set('tenAddr')} /></div>
-          <div className="f-group"><div className="f-label">Tenant contact number</div><input className="f-input" id="ag-ten-phone" type="tel" inputMode="numeric" placeholder="9876543210" value={d.tenPhone} onChange={set('tenPhone')} /></div>
-        </div>
-        <div className="section-box">
-          <div className="sb-title">🔑 Property &amp; Terms</div>
-          <div className="f-group"><div className="f-label">Property address</div><input className="f-input" id="ag-prop-addr" placeholder="Full address of the rental property" value={d.propAddr} onChange={set('propAddr')} /></div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
-            <div className="f-group"><div className="f-label">Monthly rent (₹)</div><input className="f-input" id="ag-rent" type="number" inputMode="numeric" placeholder="28000" value={d.rent} onChange={set('rent')} /></div>
-            <div className="f-group"><div className="f-label">Security deposit (₹)</div><input className="f-input" id="ag-deposit" type="number" inputMode="numeric" placeholder="100000" value={d.deposit} onChange={set('deposit')} /></div>
-            <div className="f-group"><div className="f-label">Lease start date</div><input className="f-input" id="ag-start" type="date" value={d.start} onChange={set('start')} /></div>
-            <div className="f-group"><div className="f-label">Lease end date</div><input className="f-input" id="ag-end" type="date" value={d.end} onChange={set('end')} /></div>
+      <div className="agree-grid">
+        <div className="agree-form-col">
+          <div className="section-box">
+            <div className="sb-title">🏢 Landlord details</div>
+            <div className="f-group"><div className="f-label">Landlord name</div><input className="f-input" id="ag-ll-name" placeholder="e.g. Ramesh Kumar" value={d.llName} onChange={set('llName')} /></div>
+            <div className="f-group"><div className="f-label">Landlord address</div><input className="f-input" id="ag-ll-addr" placeholder="Permanent address" value={d.llAddr} onChange={set('llAddr')} /></div>
+            <div className="f-group"><div className="f-label">Contact number</div><input className="f-input" id="ag-ll-phone" type="tel" inputMode="numeric" placeholder="9876543210" value={d.llPhone} onChange={set('llPhone')} /></div>
           </div>
-          <div className="f-group">
-            <div className="f-label">Notice period</div>
-            <select className="f-input" id="ag-notice" value={d.notice} onChange={set('notice')}>
-              <option value="1 month">1 month</option><option value="2 months">2 months</option><option value="3 months">3 months</option>
-            </select>
+          <div className="section-box">
+            <div className="sb-title">🏠 Tenant details</div>
+            <div className="f-group"><div className="f-label">Tenant name</div><input className="f-input" id="ag-ten-name" placeholder="e.g. Rahul Sharma" value={d.tenName} onChange={set('tenName')} /></div>
+            <div className="f-group"><div className="f-label">Tenant permanent address</div><input className="f-input" id="ag-ten-addr" placeholder="Home town address" value={d.tenAddr} onChange={set('tenAddr')} /></div>
+            <div className="f-group"><div className="f-label">Tenant contact number</div><input className="f-input" id="ag-ten-phone" type="tel" inputMode="numeric" placeholder="9876543210" value={d.tenPhone} onChange={set('tenPhone')} /></div>
           </div>
-          <div className="f-group">
-            <div className="f-label">Rent payment due date</div>
-            <select className="f-input" id="ag-due" value={d.due} onChange={set('due')}>
-              <option>1st of every month</option><option>5th of every month</option><option>10th of every month</option>
-            </select>
+          <div className="section-box">
+            <div className="sb-title">🔑 Property &amp; Terms</div>
+            <div className="f-group"><div className="f-label">Property address</div><input className="f-input" id="ag-prop-addr" placeholder="Full address of the rental property" value={d.propAddr} onChange={set('propAddr')} /></div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+              <div className="f-group"><div className="f-label">Monthly rent (₹)</div><input className="f-input" id="ag-rent" type="number" inputMode="numeric" placeholder="28000" value={d.rent} onChange={set('rent')} /></div>
+              <div className="f-group"><div className="f-label">Security deposit (₹)</div><input className="f-input" id="ag-deposit" type="number" inputMode="numeric" placeholder="100000" value={d.deposit} onChange={set('deposit')} /></div>
+              <div className="f-group"><div className="f-label">Lease start date</div><input className="f-input" id="ag-start" type="date" value={d.start} onChange={set('start')} /></div>
+              <div className="f-group"><div className="f-label">Lease end date</div><input className="f-input" id="ag-end" type="date" value={d.end} onChange={set('end')} /></div>
+            </div>
+            <div className="f-group">
+              <div className="f-label">Notice period</div>
+              <select className="f-input" id="ag-notice" value={d.notice} onChange={set('notice')}>
+                <option value="1 month">1 month</option><option value="2 months">2 months</option><option value="3 months">3 months</option>
+              </select>
+            </div>
+            <div className="f-group">
+              <div className="f-label">Rent payment due date</div>
+              <select className="f-input" id="ag-due" value={d.due} onChange={set('due')}>
+                <option>1st of every month</option><option>5th of every month</option><option>10th of every month</option>
+              </select>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div className="agree-disc">⚠️ <strong>Important:</strong> This is a drafting tool, not a legal certificate, legal advice, identity verification, e-stamp, or notarisation. Laws and required clauses vary by state. Review it with a qualified lawyer before signing.</div>
+          <div className="agree-disc" style={{ margin: '0 0 12px' }}>⚠️ <strong>Important:</strong> This is a drafting tool, not a legal certificate, legal advice, identity verification, e-stamp, or notarisation. Laws and required clauses vary by state. Review it with a qualified lawyer before signing.</div>
 
-      <div className="agree-preview-wrap">
+          <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink2)', margin: '10px 0 14px' }}>
+            <input type="checkbox" checked={disclaimer} onChange={(e) => setDisclaimer(e.target.checked)} style={{ marginTop: 3 }} />
+            <span>I understand this is only a saved draft, not legal advice or a legally valid certificate.</span>
+          </label>
+          <button type="button" className="btn-primary" onClick={saveDraft} disabled={saving}>{saving ? 'Saving…' : 'Save draft securely'}</button>
+          <p id="ag-save-msg" style={{ fontSize: 12, color: msg.color, marginTop: 8 }}>{msg.text}</p>
+        </div>
+
+        <div className="agree-preview-wrap">
         <div className="agree-preview-hdr">
           <div className="agree-preview-ttl">📄 Live document preview</div>
           <div style={{ display: 'flex', gap: 6 }}>
@@ -196,14 +204,6 @@ export default function Agreement() {
           <div style={{ textAlign: 'center', fontSize: 10, color: 'var(--muted)', marginTop: 12 }}>Generated by Nivasa · {today} · For legal validity, this must be stamped and notarised.</div>
         </div>
       </div>
-
-      <div style={{ padding: '0 16px' }}>
-        <label style={{ display: 'flex', gap: 9, alignItems: 'flex-start', fontSize: 12, lineHeight: 1.5, color: 'var(--ink2)', margin: '14px 0' }}>
-          <input type="checkbox" checked={disclaimer} onChange={(e) => setDisclaimer(e.target.checked)} style={{ marginTop: 3 }} />
-          <span>I understand this is only a saved draft, not legal advice or a legally valid certificate.</span>
-        </label>
-        <button type="button" className="btn-primary" onClick={saveDraft} disabled={saving}>{saving ? 'Saving…' : 'Save draft securely'}</button>
-        <p id="ag-save-msg" style={{ fontSize: 12, color: msg.color, marginTop: 8 }}>{msg.text}</p>
       </div>
 
       <div style={{ height: 30 }} />

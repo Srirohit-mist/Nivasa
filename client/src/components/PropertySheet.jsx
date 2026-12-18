@@ -194,130 +194,147 @@ export default function PropertySheet() {
           )}
         </div>
 
-        <div className="d-body" id="dBody">
-          <div className="d-type">
-            {listing.type} · {listing.bhk} BHK · {listing.furnishing}
-            {listing.isBooked ? ' · Booked out' : (listing.unitsTotal > 1 ? ` · ${listing.availableUnits} of ${listing.unitsTotal} homes free` : '')}
-          </div>
-          <div className="d-title">{listing.title}</div>
-          <div className="d-loc">📍 {listing.address}{listing.society && listing.society !== listing.title ? ` · ${listing.society}` : ''}<span className="verify-badge">🛡 {listing.verification}</span></div>
-          <div className="d-specs">
-            <div className="d-spec"><div className="d-spec-val">{listing.carpetArea || '—'}</div><div className="d-spec-lbl">sqft</div></div>
-            <div className="d-spec"><div className="d-spec-val">{listing.floor != null && listing.floor !== '' ? `${listing.floor}${listing.totalFloors ? '/' + listing.totalFloors : ''}` : '—'}</div><div className="d-spec-lbl">Floor</div></div>
-            <div className="d-spec"><div className="d-spec-val">{listing.facing || '—'}</div><div className="d-spec-lbl">Facing</div></div>
-            <div className="d-spec"><div className="d-spec-val">{listing.ageYears != null ? (Number(listing.ageYears) === 0 ? 'New' : listing.ageYears + 'yr') : '—'}</div><div className="d-spec-lbl">Age</div></div>
-          </div>
+        <div className="d-body prop-layout" id="dBody">
+          <div className="prop-main">
+            <div className="d-type">
+              {listing.type} · {listing.bhk} BHK · {listing.furnishing}
+              {listing.isBooked ? ' · Booked out' : (listing.unitsTotal > 1 ? ` · ${listing.availableUnits} of ${listing.unitsTotal} homes free` : '')}
+            </div>
+            <div className="d-title">{listing.title}</div>
+            <div className="d-loc">📍 {listing.address}{listing.society && listing.society !== listing.title ? ` · ${listing.society}` : ''}<span className="verify-badge">🛡 {listing.verification}</span></div>
+            <div className="d-specs">
+              <div className="d-spec"><div className="d-spec-val">{listing.carpetArea || '—'}</div><div className="d-spec-lbl">sqft</div></div>
+              <div className="d-spec"><div className="d-spec-val">{listing.floor != null && listing.floor !== '' ? `${listing.floor}${listing.totalFloors ? '/' + listing.totalFloors : ''}` : '—'}</div><div className="d-spec-lbl">Floor</div></div>
+              <div className="d-spec"><div className="d-spec-val">{listing.facing || '—'}</div><div className="d-spec-lbl">Facing</div></div>
+              <div className="d-spec"><div className="d-spec-val">{listing.ageYears != null ? (Number(listing.ageYears) === 0 ? 'New' : listing.ageYears + 'yr') : '—'}</div><div className="d-spec-lbl">Age</div></div>
+            </div>
 
-          {listing.rating ? (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-              <span style={{ color: '#F59E0B', fontSize: 15 }}>{stars(listing.rating)}</span>
-              <span style={{ font: "700 15px 'Fraunces',serif" }}>{listing.rating}</span>
-              <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>({listing.reviewCount || 0})</span>
-            </div>
-          ) : null}
+            {listing.rating ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <span style={{ color: '#F59E0B', fontSize: 15 }}>{stars(listing.rating)}</span>
+                <span style={{ font: "700 15px 'Fraunces',serif" }}>{listing.rating}</span>
+                <span style={{ fontSize: 11.5, color: 'var(--muted)' }}>({listing.reviewCount || 0})</span>
+              </div>
+            ) : null}
 
-          <div className="d-owner-row">
-            <div className="d-owner-ava">👤</div>
-            <div className="d-owner-info">
-              <div className="d-owner-name">{listing.ownerName || 'Owner'}</div>
-              <div className="d-owner-role">Property owner</div>
-            </div>
-            <div className="d-owner-actions">
-              <button type="button" className="d-owner-btn" onClick={waOwner} aria-label="Message owner on WhatsApp">💬</button>
-              <button type="button" className="d-owner-btn" onClick={callOwner} aria-label="Call owner">📞</button>
-            </div>
-          </div>
+            {listing.description ? (
+              <div className="section-box">
+                <div className="sb-title">📝 About this home</div>
+                <p style={{ fontSize: 13, color: 'var(--ink2)', lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>{listing.description}</p>
+              </div>
+            ) : null}
 
-          <div className="section-box">
-            <div className="sb-title">🛡️ DealGuard™ Cost Breakdown</div>
-            <div className="cost-bar-wrap">
-              {parts.map((p) => (
-                <div className="cost-bar-seg" key={p[0]} style={{ width: ((p[1] / totalParts) * 100).toFixed(1) + '%', background: p[2] }} />
-              ))}
-            </div>
-            <div className="cost-legend">
-              {parts.map((p) => (
-                <div className="cl-item" key={p[0]}><div className="cl-dot" style={{ background: p[2] }} />{p[0]}: {inr(p[1])}</div>
-              ))}
-            </div>
-            <div className="cost-row"><span>Rent</span><span>{inr(listing.rent)}/mo</span></div>
-            <div className="cost-row"><span>Maintenance + Parking</span><span>{inr((listing.maintenance || 0) + (listing.parking || 0))}/mo</span></div>
-            <div className="cost-row"><span>Utilities (estimate)</span><span>~{inr(listing.utilitiesEst || 0)}/mo</span></div>
-            <div className="cost-row total"><span>Est. monthly total</span><span>{inr(g.monthly.estimatedTotal)}/mo</span></div>
-            <div style={{ marginTop: 12, borderTop: '1px dashed var(--cream2)', paddingTop: 10 }}>
-              <div className="cost-row"><span>Deposit</span><span>{inr(listing.deposit)}</span></div>
-              <div className="cost-row"><span>Brokerage</span><span>{listing.brokerage === 0 ? <span style={{ color: 'var(--ok)', fontWeight: 700 }}>✓ Zero</span> : inr(listing.brokerage)}</span></div>
-              <div className="cost-row total"><span>Total upfront</span><span>{g.upfront.total == null ? 'Deposit unknown' : inr(g.upfront.total)}</span></div>
-            </div>
-            <Sparkline data={listing.priceTrend} />
-          </div>
-
-          <div className="section-box">
-            <div className="sb-title">⚑ Review flags</div>
-            {flags.length ? flags.map((f, i) => (
-              <div className={'flag-card' + (f.sev === 'warn' ? '' : ' ok')} key={i}>⚑ {f.msg}</div>
-            )) : <div className="flag-card ok">✓ No review flags. Always verify with the landlord.</div>}
-          </div>
-
-          <div className="section-box">
-            <div className="sb-title">✨ Amenities</div>
-            <div className="amen-grid">
-              {(listing.amenities || []).length ? listing.amenities.map((a) => <div className="amen-tag" key={a}>{a}</div>)
-                : <span style={{ color: 'var(--muted)', fontSize: 12 }}>None listed</span>}
-            </div>
-          </div>
-
-          {(listing.nearbyPlaces || []).length > 0 && (
             <div className="section-box">
-              <div className="sb-title">🗺️ Nearby places</div>
-              {listing.nearbyPlaces.map((p) => (
-                <div className="nearby-item" key={p.name}>
-                  <div className="nearby-ico">{p.icon || '📍'}</div>
-                  <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>{p.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--muted)' }}>{p.dist} km</div>
-                  </div>
-                </div>
-              ))}
+              <div className="sb-title">⚑ Review flags</div>
+              {flags.length ? flags.map((f, i) => (
+                <div className={'flag-card' + (f.sev === 'warn' ? '' : ' ok')} key={i}>⚑ {f.msg}</div>
+              )) : <div className="flag-card ok">✓ No review flags. Always verify with the landlord.</div>}
             </div>
-          )}
 
-          {(listing.reviews || []).length > 0 && (
             <div className="section-box">
-              <div className="sb-title">★ Reviews ({listing.reviewCount || listing.reviews.length})</div>
-              {listing.reviews.map((r, i) => (
-                <div className="review-card" key={i}>
-                  <div className="rev-hdr">
-                    <div className="rev-ava">👤</div>
+              <div className="sb-title">✨ Amenities</div>
+              <div className="amen-grid">
+                {(listing.amenities || []).length ? listing.amenities.map((a) => <div className="amen-tag" key={a}>{a}</div>)
+                  : <span style={{ color: 'var(--muted)', fontSize: 12 }}>None listed</span>}
+              </div>
+            </div>
+
+            {(listing.nearbyPlaces || []).length > 0 && (
+              <div className="section-box">
+                <div className="sb-title">🗺️ Nearby places</div>
+                {listing.nearbyPlaces.map((p) => (
+                  <div className="nearby-item" key={p.name}>
+                    <div className="nearby-ico">{p.icon || '📍'}</div>
                     <div>
-                      <div className="rev-name">{r.name}</div>
-                      <div className="rev-date">{r.date} · <span style={{ color: '#F59E0B' }}>{stars(r.rating)}</span></div>
-                    </div>
-                  </div>
-                  <div className="rev-text">{r.text}</div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {simItems.length > 0 && (
-            <div className="section-box">
-              <div className="sb-title">🏠 Similar homes</div>
-              <div className="similar-scroll">
-                {simItems.map((s) => (
-                  <div className="sim-card" key={s.id} onClick={() => openOther(s.id)}>
-                    <div className="sim-img">{TI[s.type] || '🏠'}<Photo src={s.photoUrls && s.photoUrls[0]} alt={s.title} /></div>
-                    <div className="sim-body">
-                      <div className="sim-name">{s.title}</div>
-                      <div className="sim-price">{inr(s.rent)}/mo</div>
+                      <div style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--ink)' }}>{p.name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--muted)' }}>{p.dist} km</div>
                     </div>
                   </div>
                 ))}
               </div>
-            </div>
-          )}
+            )}
 
-          <p style={{ fontSize: 10.5, color: 'var(--muted2)', padding: '0 2px 4px', lineHeight: 1.6 }}>All costs are estimates. Verify before committing.</p>
+            {(listing.reviews || []).length > 0 && (
+              <div className="section-box">
+                <div className="sb-title">★ Reviews ({listing.reviewCount || listing.reviews.length})</div>
+                {listing.reviews.map((r, i) => (
+                  <div className="review-card" key={i}>
+                    <div className="rev-hdr">
+                      <div className="rev-ava">👤</div>
+                      <div>
+                        <div className="rev-name">{r.name}</div>
+                        <div className="rev-date">{r.date} · <span style={{ color: '#F59E0B' }}>{stars(r.rating)}</span></div>
+                      </div>
+                    </div>
+                    <div className="rev-text">{r.text}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {simItems.length > 0 && (
+              <div className="section-box">
+                <div className="sb-title">🏠 Similar homes</div>
+                <div className="similar-scroll">
+                  {simItems.map((s) => (
+                    <div className="sim-card" key={s.id} onClick={() => openOther(s.id)}>
+                      <div className="sim-img">{TI[s.type] || '🏠'}<Photo src={s.photoUrls && s.photoUrls[0]} alt={s.title} /></div>
+                      <div className="sim-body">
+                        <div className="sim-name">{s.title}</div>
+                        <div className="sim-price">{inr(s.rent)}/mo</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="prop-aside">
+            <div className="d-owner-row">
+              <div className="d-owner-ava">👤</div>
+              <div className="d-owner-info">
+                <div className="d-owner-name">{listing.ownerName || 'Owner'}</div>
+                <div className="d-owner-role">Property owner</div>
+              </div>
+              <div className="d-owner-actions">
+                <button type="button" className="d-owner-btn" onClick={waOwner} aria-label="Message owner on WhatsApp">💬</button>
+                <button type="button" className="d-owner-btn" onClick={callOwner} aria-label="Call owner">📞</button>
+              </div>
+            </div>
+
+            <div className="section-box">
+              <div className="sb-title">🛡️ DealGuard™ Cost Breakdown</div>
+              <div className="cost-bar-wrap">
+                {parts.map((p) => (
+                  <div className="cost-bar-seg" key={p[0]} style={{ width: ((p[1] / totalParts) * 100).toFixed(1) + '%', background: p[2] }} />
+                ))}
+              </div>
+              <div className="cost-legend">
+                {parts.map((p) => (
+                  <div className="cl-item" key={p[0]}><div className="cl-dot" style={{ background: p[2] }} />{p[0]}: {inr(p[1])}</div>
+                ))}
+              </div>
+              <div className="cost-row"><span>Rent</span><span>{inr(listing.rent)}/mo</span></div>
+              <div className="cost-row"><span>Maintenance + Parking</span><span>{inr((listing.maintenance || 0) + (listing.parking || 0))}/mo</span></div>
+              <div className="cost-row"><span>Utilities (estimate)</span><span>~{inr(listing.utilitiesEst || 0)}/mo</span></div>
+              <div className="cost-row total"><span>Est. monthly total</span><span>{inr(g.monthly.estimatedTotal)}/mo</span></div>
+              <div style={{ marginTop: 12, borderTop: '1px dashed var(--cream2)', paddingTop: 10 }}>
+                <div className="cost-row"><span>Deposit</span><span>{inr(listing.deposit)}</span></div>
+                <div className="cost-row"><span>Brokerage</span><span>{listing.brokerage === 0 ? <span style={{ color: 'var(--ok)', fontWeight: 700 }}>✓ Zero</span> : inr(listing.brokerage)}</span></div>
+                <div className="cost-row total"><span>Total upfront</span><span>{g.upfront.total == null ? 'Deposit unknown' : inr(g.upfront.total)}</span></div>
+              </div>
+              <Sparkline data={listing.priceTrend} />
+            </div>
+
+            <div className="prop-aside-actions">
+              <button type="button" className="btn-primary" style={{ flex: 1, marginTop: 0, padding: '13px 0' }} onClick={openEnquiry}>Enquire now</button>
+              <button type="button" className={'btn-icon' + (sv ? ' active' : '')} onClick={() => toggleSaved(listing.id)} aria-label="Save home">{sv ? '❤️' : '🤍'}</button>
+              <button type="button" className={'btn-icon' + (pk ? ' active' : '')} onClick={() => togglePicked(listing.id)} aria-label="Add to compare">⚖️</button>
+            </div>
+
+            <p style={{ fontSize: 10.5, color: 'var(--muted2)', padding: '6px 2px 4px', lineHeight: 1.6 }}>All costs are estimates. Verify before committing.</p>
+          </div>
         </div>
 
         <div className="d-sheet-actions" id="dActions">

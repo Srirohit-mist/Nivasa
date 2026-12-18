@@ -164,77 +164,83 @@ export default function Split() {
         </div>
       </div>
 
-      <div className="sp-section-hdr">Roommates</div>
-      <div className="sp-card">
-        <div className="sp-card-hdr">
-          <div className="sp-card-ttl">{members.length} people</div>
-          <button type="button" className="sp-card-add" onClick={() => setMemberModal(true)}>+ Add</button>
-        </div>
-        {!members.length ? <div className="sp-empty">No roommates yet. Add people to start splitting.</div> : members.map((m, i) => (
-          <div className="sp-member" key={m.id}>
-            <div className="sp-dot" style={{ background: SP_COLORS[i % SP_COLORS.length] }}>{m.name.charAt(0).toUpperCase()}</div>
-            <div className="sp-member-name">{m.name}</div>
-            <div className="sp-member-amt" style={{ color: net[m.id] >= 0 ? 'var(--ok)' : 'var(--err)' }}>
-              {net[m.id] >= 0 ? '+' : '-'}{inr(Math.abs(net[m.id]))}
-            </div>
-            <button type="button" className="sp-member-del" onClick={() => removeMember(m.id)} aria-label={`Remove ${m.name}`}>✕</button>
-          </div>
-        ))}
-      </div>
-
-      <div className="sp-section-hdr">Bills this month</div>
-      <div className="sp-card">
-        <div className="sp-card-hdr">
-          <div className="sp-card-ttl">{bills.length} bills</div>
-          <button type="button" className="sp-card-add" onClick={openBillModal}>+ Add bill</button>
-        </div>
-        {!bills.length ? <div className="sp-empty">No bills yet. Add rent, electricity, WiFi…</div> : bills.map((b) => {
-          const cat = Object.keys(SP_ICONS).find((k) => b.title.toLowerCase().includes(k.toLowerCase())) || 'Other';
-          const payer = members.find((m) => m.id === b.paidBy);
-          return (
-            <div className="sp-bill" key={b.id}>
-              <div className="sp-bill-ico">{SP_ICONS[cat] || '📋'}</div>
-              <div className="sp-bill-info">
-                <div className="sp-bill-ttl">{b.title}</div>
-                <div className="sp-bill-sub">Paid by {payer?.name || '?'} · split {(b.splitAmong && b.splitAmong.length) || members.length} ways</div>
-              </div>
-              <div className="sp-bill-amt">{inr(b.amount)}</div>
-              <button type="button" className="sp-bill-del" onClick={() => removeBill(b.id)} aria-label={`Remove ${b.title}`}>✕</button>
-            </div>
-          );
-        })}
-      </div>
-
-      {settles.length > 0 && (
-        <>
-          <div className="sp-section-hdr">Who owes whom</div>
-          <div>
-            {settles.map((s, i) => (
-              <div className="settle-card" key={i}>
-                <div style={{ fontSize: 20 }}>💸</div>
-                <div className="settle-text">{s.from} owes {s.to}</div>
-                <div className="settle-amt">{inr(s.amount)}</div>
-                <button type="button" className="settle-done-btn" onClick={() => showToast('Marked as settled!')}>Done ✓</button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-
-      {bills.length > 0 && members.length > 0 && (
-        <>
-          <div className="sp-section-hdr">Per-person breakdown</div>
+      <div className="sp-grid">
+        <div>
+          <div className="sp-section-hdr">Roommates</div>
           <div className="sp-card">
-            {members.map((m, i) => (
+            <div className="sp-card-hdr">
+              <div className="sp-card-ttl">{members.length} people</div>
+              <button type="button" className="sp-card-add" onClick={() => setMemberModal(true)}>+ Add</button>
+            </div>
+            {!members.length ? <div className="sp-empty">No roommates yet. Add people to start splitting.</div> : members.map((m, i) => (
               <div className="sp-member" key={m.id}>
                 <div className="sp-dot" style={{ background: SP_COLORS[i % SP_COLORS.length] }}>{m.name.charAt(0).toUpperCase()}</div>
                 <div className="sp-member-name">{m.name}</div>
-                <div className="sp-member-amt">{inr(owes[m.id] || 0)}/mo</div>
+                <div className="sp-member-amt" style={{ color: net[m.id] >= 0 ? 'var(--ok)' : 'var(--err)' }}>
+                  {net[m.id] >= 0 ? '+' : '-'}{inr(Math.abs(net[m.id]))}
+                </div>
+                <button type="button" className="sp-member-del" onClick={() => removeMember(m.id)} aria-label={`Remove ${m.name}`}>✕</button>
               </div>
             ))}
           </div>
-        </>
-      )}
+
+          <div className="sp-section-hdr">Bills this month</div>
+          <div className="sp-card">
+            <div className="sp-card-hdr">
+              <div className="sp-card-ttl">{bills.length} bills</div>
+              <button type="button" className="sp-card-add" onClick={openBillModal}>+ Add bill</button>
+            </div>
+            {!bills.length ? <div className="sp-empty">No bills yet. Add rent, electricity, WiFi…</div> : bills.map((b) => {
+              const cat = Object.keys(SP_ICONS).find((k) => b.title.toLowerCase().includes(k.toLowerCase())) || 'Other';
+              const payer = members.find((m) => m.id === b.paidBy);
+              return (
+                <div className="sp-bill" key={b.id}>
+                  <div className="sp-bill-ico">{SP_ICONS[cat] || '📋'}</div>
+                  <div className="sp-bill-info">
+                    <div className="sp-bill-ttl">{b.title}</div>
+                    <div className="sp-bill-sub">Paid by {payer?.name || '?'} · split {(b.splitAmong && b.splitAmong.length) || members.length} ways</div>
+                  </div>
+                  <div className="sp-bill-amt">{inr(b.amount)}</div>
+                  <button type="button" className="sp-bill-del" onClick={() => removeBill(b.id)} aria-label={`Remove ${b.title}`}>✕</button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          {settles.length > 0 && (
+            <>
+              <div className="sp-section-hdr">Who owes whom</div>
+              <div>
+                {settles.map((s, i) => (
+                  <div className="settle-card" key={i}>
+                    <div style={{ fontSize: 20 }}>💸</div>
+                    <div className="settle-text">{s.from} owes {s.to}</div>
+                    <div className="settle-amt">{inr(s.amount)}</div>
+                    <button type="button" className="settle-done-btn" onClick={() => showToast('Marked as settled!')}>Done ✓</button>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          {bills.length > 0 && members.length > 0 && (
+            <>
+              <div className="sp-section-hdr">Per-person breakdown</div>
+              <div className="sp-card">
+                {members.map((m, i) => (
+                  <div className="sp-member" key={m.id}>
+                    <div className="sp-dot" style={{ background: SP_COLORS[i % SP_COLORS.length] }}>{m.name.charAt(0).toUpperCase()}</div>
+                    <div className="sp-member-name">{m.name}</div>
+                    <div className="sp-member-amt">{inr(owes[m.id] || 0)}/mo</div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      </div>
 
       <div style={{ height: 30 }} />
 
