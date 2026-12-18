@@ -440,23 +440,28 @@ app.post('/api/enquiry', auth, async (req, res) => {
     } catch (threadErr) { console.warn('Thread note:', threadErr.message); }
 
     // Email + WhatsApp: enquiry confirmation to the tenant, new enquiry to the landlord.
+    // Demo listings have no owner account, so only the tenant confirmation is sent.
     try {
+      let ownerProf = null;
+      let landlordEmail = '';
       if (listing.owner_id) {
-        const [{ data: ownerProf }, landlordEmail] = await Promise.all([
+        const [profRes, emailRes] = await Promise.all([
           supa.from('profiles').select('name, phone').eq('id', listing.owner_id).maybeSingle(),
           authUserEmail(listing.owner_id),
         ]);
-        await notify.notifyEnquiryCreated({
-          tenant: { id: req.user.id, name: cleanName, email: req.user.email, phone: cleanPhone },
-          landlord: {
-            name: listing.owner_name || ownerProf?.name || 'Owner',
-            email: landlordEmail,
-            phone: listing.owner_phone || ownerProf?.phone || '',
-          },
-          listing: { title: listing.title, locality: listing.locality },
-          enquiry: { name: cleanName, phone: cleanPhone, message: data.message || '' },
-        });
+        ownerProf = profRes.data;
+        landlordEmail = emailRes;
       }
+      await notify.notifyEnquiryCreated({
+        tenant: { id: req.user.id, name: cleanName, email: req.user.email, phone: cleanPhone },
+        landlord: {
+          name: listing.owner_name || ownerProf?.name || 'Owner',
+          email: landlordEmail,
+          phone: listing.owner_phone || ownerProf?.phone || '',
+        },
+        listing: { title: listing.title, locality: listing.locality },
+        enquiry: { name: cleanName, phone: cleanPhone, message: data.message || '' },
+      });
     } catch (notifyErr) { console.warn('Enquiry notify note:', notifyErr.message); }
 
     res.json({ success: true, id: data.id });
