@@ -121,9 +121,12 @@ export default function PropertySheet() {
     window.open('https://wa.me/' + listing.ownerPhone.replace(/\D/g, '') + '?text=' + msg, '_blank');
   };
 
+  const isOwnListing = !!user && listing.ownerId != null && String(listing.ownerId) === String(user.id);
+
   const openEnquiry = () => {
     /* Login is needed only at this step. After login the enquiry form opens. */
     if (!user) { openAuth(`/property/${listing.id}/enquire`); return; }
+    if (isOwnListing) { showToast('This is your own listing. You cannot enquire about it.'); return; }
     navigate(`/property/${listing.id}/enquire`, {
       state: { backgroundLocation: location.state?.backgroundLocation, from: location.state?.from },
     });
@@ -357,7 +360,7 @@ export default function PropertySheet() {
             </div>
 
             <div className="prop-aside-actions">
-              <button type="button" className="btn-primary" style={{ flex: 1, marginTop: 0, padding: '13px 0' }} onClick={openEnquiry}>Enquire now</button>
+              <button type="button" className="btn-primary" style={{ flex: 1, marginTop: 0, padding: '13px 0' }} onClick={openEnquiry} disabled={isOwnListing}>{isOwnListing ? 'Your listing' : 'Enquire now'}</button>
               <button type="button" className={'btn-icon' + (sv ? ' active' : '')} onClick={() => toggleSaved(listing.id)} aria-label="Save home">{sv ? '❤️' : '🤍'}</button>
               <button type="button" className={'btn-icon' + (pk ? ' active' : '')} onClick={() => togglePicked(listing.id)} aria-label="Add to compare">⚖️</button>
             </div>
@@ -367,7 +370,7 @@ export default function PropertySheet() {
         </div>
 
         <div className="d-sheet-actions" id="dActions">
-          <button type="button" className="btn-primary" style={{ flex: 1, marginTop: 0, padding: '13px 0' }} onClick={openEnquiry}>Enquire now</button>
+          <button type="button" className="btn-primary" style={{ flex: 1, marginTop: 0, padding: '13px 0' }} onClick={openEnquiry} disabled={isOwnListing}>{isOwnListing ? 'Your listing' : 'Enquire now'}</button>
           <button type="button" className={'btn-icon' + (sv ? ' active' : '')} onClick={() => toggleSaved(listing.id)} aria-label="Save home">{sv ? '❤️' : '🤍'}</button>
           <button type="button" className={'btn-icon' + (pk ? ' active' : '')} onClick={() => togglePicked(listing.id)} aria-label="Add to compare">⚖️</button>
         </div>

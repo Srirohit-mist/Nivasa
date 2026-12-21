@@ -7,9 +7,11 @@ import { Modal } from '../components/ui.jsx';
 const loadLocalSplit = () => {
   try {
     const d = JSON.parse(localStorage.getItem('niv_split') || 'null');
-    if (d && Array.isArray(d.members) && Array.isArray(d.bills)) return { members: d.members, bills: d.bills };
+    if (d && Array.isArray(d.members) && Array.isArray(d.bills)) {
+      return { members: d.members, bills: d.bills, settled: Array.isArray(d.settled) ? d.settled : [] };
+    }
   } catch { /* ignore */ }
-  return { members: [], bills: [] };
+  return { members: [], bills: [], settled: [] };
 };
 
 export default function Split() {
@@ -33,7 +35,7 @@ export default function Split() {
     if (!data || !Array.isArray(data.members) || !Array.isArray(data.bills)) return;
     const sig = JSON.stringify(data);
     if (sig === JSON.stringify(spRef.current)) return;
-    const next = { members: data.members, bills: data.bills };
+    const next = { members: data.members, bills: data.bills, settled: Array.isArray(data.settled) ? data.settled : [] };
     spRef.current = next;
     setSp(next);
     try { localStorage.setItem('niv_split', sig); } catch { /* ignore */ }
@@ -86,6 +88,7 @@ export default function Split() {
     persist({
       members: cur.members.filter((m) => m.id !== id),
       bills: cur.bills.map((b) => ({ ...b, splitAmong: (b.splitAmong || []).filter((x) => x !== id) })),
+      settled: (cur.settled || []).filter((s) => s.fromId !== id && s.toId !== id),
     });
   };
 
@@ -115,10 +118,21 @@ export default function Split() {
 
   const resetSplit = () => {
     if (!window.confirm('Reset all split data?')) return;
-    persist({ members: [], bills: [] });
+    persist({ members: [], bills: [], settled: [] });
+  };
+
+  const markSettled = (s) => {
+    const cur = spRef.current;
+    const prev = Array.isArray(cur.settled) ? cur.settled : [];
+    persist({
+      ...cur,
+      settled: [...prev, { id: Date.now(), fromId: s.fromId, toId: s.toId, amount: s.amount, at: new Date().toISOString() }],
+    });
+    showToast(`${inr(s.amount)} marked as paid`);
   };
 
   const { members, bills } = sp;
+  const settled = Array.isArray(sp.settled) ? sp.settled : [];
   const totalAmt = bills.reduce((s, b) => s + (+b.amount || 0), 0);
   const owes = {};
   const paid = {};
@@ -131,6 +145,11 @@ export default function Split() {
   });
   const net = {};
   members.forEach((m) => { net[m.id] = (paid[m.id] || 0) - (owes[m.id] || 0); });
+  settled.forEach((s) => {
+    const amt = +s.amount || 0;
+    if (net[s.fromId] != null) net[s.fromId] += amt;
+    if (net[s.toId] != null) net[s.toId] -= amt;
+  });
 
   const dAmt = members.filter((m) => net[m.id] < -1).map((m) => ({ ...m, left: -net[m.id] }));
   const cAmt = members.filter((m) => net[m.id] > 1).map((m) => ({ ...m, left: net[m.id] }));
@@ -139,7 +158,7 @@ export default function Split() {
   let ci = 0;
   while (di < dAmt.length && ci < cAmt.length) {
     const amt = Math.min(dAmt[di].left, cAmt[ci].left);
-    settles.push({ from: dAmt[di].name, to: cAmt[ci].name, amount: amt });
+    settles.push({ from: dAmt[di].name, to: cAmt[ci].name, fromId: dAmt[di].id, toId: cAmt[ci].id, amount: amt });
     dAmt[di].left -= amt;
     cAmt[ci].left -= amt;
     if (dAmt[di].left < 1) di++;
@@ -209,6 +228,15 @@ export default function Split() {
         </div>
 
         <div>
+          {settles.length === 0 && bills.length > 0 && members.length > 0 && (
+            <>
+              <div className="sp-section-hdr">Who owes whom</div>
+              <div className="sp-card" style={{ padding: '18px 16px', textAlign: 'center', fontSize: 13, color: 'var(--ok)', fontWeight: 600 }}>
+                ✓ All settled — no one owes anything.
+              </div>
+            </>
+          )}
+
           {settles.length > 0 && (
             <>
               <div className="sp-section-hdr">Who owes whom</div>
@@ -218,7 +246,7 @@ export default function Split() {
                     <div style={{ fontSize: 20 }}>💸</div>
                     <div className="settle-text">{s.from} owes {s.to}</div>
                     <div className="settle-amt">{inr(s.amount)}</div>
-                    <button type="button" className="settle-done-btn" onClick={() => showToast('Marked as settled!')}>Done ✓</button>
+                    <button type="button" className="settle-done-btn" onClick={() => markSettled(s)}>Done ✓</button>
                   </div>
                 ))}
               </div>

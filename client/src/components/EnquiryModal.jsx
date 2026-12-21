@@ -12,6 +12,7 @@ export default function EnquiryModal() {
   const location = useLocation();
   const { user, known, ensureListing, showToast, refreshMyEnquiries } = useApp();
   const listing = known.get(numId);
+  const isOwnListing = !!user && listing?.ownerId != null && String(listing.ownerId) === String(user.id);
 
   const [digi, setDigi] = useState(true);
   const [form, setForm] = useState({
@@ -34,6 +35,7 @@ export default function EnquiryModal() {
   };
 
   const submit = async () => {
+    if (isOwnListing) { setSendErr('This is your own listing. You cannot enquire about it.'); return; }
     const errs = {};
     const name = form.name.trim();
     const phone = form.phone.replace(/\s/g, '');
@@ -73,7 +75,16 @@ export default function EnquiryModal() {
       <DigiLocker open={digi} onDone={() => setDigi(false)} />
       <Modal onClose={close}>
         <div style={{ width: 34, height: 4, background: 'var(--parchment)', borderRadius: 2, margin: '0 auto 16px' }} />
-        {sentPhone ? (
+        {isOwnListing ? (
+          <div style={{ textAlign: 'center', padding: '16px 0' }}>
+            <div style={{ fontSize: 48, marginBottom: 10 }}>🏠</div>
+            <div style={{ fontFamily: 'var(--font-display)', fontSize: 21, color: 'var(--forest)', marginBottom: 8 }}>This is your listing</div>
+            <p style={{ fontSize: 13.5, color: 'var(--muted)', lineHeight: 1.6 }}>
+              You cannot send an enquiry for a home you own. Switch to another account to enquire.
+            </p>
+            <button type="button" className="btn-primary" style={{ marginTop: 18 }} onClick={close}>Close</button>
+          </div>
+        ) : sentPhone ? (
           <div style={{ textAlign: 'center', padding: '20px 0' }}>
             <div style={{ fontSize: 52, marginBottom: 12 }}>🎉</div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 21, color: 'var(--forest)', marginBottom: 8 }}>Enquiry sent!</div>

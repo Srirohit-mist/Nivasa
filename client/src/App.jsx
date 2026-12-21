@@ -120,13 +120,15 @@ function AdminOnly({ children }) {
 }
 
 function Shell() {
-  const { user, authLoading, needsProfile, authOpen, showToast } = useApp();
+  const { user, authLoading, needsProfile, authOpen, showToast, mode } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const locRef = useRef(location);
   locRef.current = location;
   const userRef = useRef(user);
   userRef.current = user;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
   const lastBack = useRef(0);
 
   const [showLaunch, setShowLaunch] = useState(true);
@@ -162,7 +164,7 @@ function Shell() {
       const u = userRef.current;
       const now = Date.now();
       const path = locRef.current.pathname;
-      const home = u && path.startsWith('/landlord') ? '/landlord' : '/discover';
+      const home = u && modeRef.current === 'landlord' ? '/landlord' : '/discover';
       if (!u && path === '/discover') {
         if (now - lastBack.current < 2000) CapApp.minimizeApp();
         else { lastBack.current = now; showToast('Press back again to go home'); }
@@ -186,12 +188,11 @@ function Shell() {
     };
   }, [navigate, showToast]);
 
-  /* One account can use both modes. The URL decides the active mode:
-     /landlord* is landlord mode, every other path is tenant mode. */
-  const isLandlord = !!user && location.pathname.startsWith('/landlord');
+  /* One account can use both modes. The saved mode decides which navigation
+     shows; landlord-only URLs also switch to landlord mode. */
+  const isLandlord = !!user && mode === 'landlord';
   const fallback = isLandlord ? '/landlord' : '/discover';
-  const lastMode = (() => { try { return localStorage.getItem('niv_last_mode'); } catch { return null; } })();
-  const home = user ? ((lastMode || user.role) === 'landlord' ? '/landlord' : '/discover') : '/discover';
+  const home = user ? (mode === 'landlord' ? '/landlord' : '/discover') : '/discover';
   const bg = location.state?.backgroundLocation;
   const routeKey = bg ? bg.pathname : location.pathname;
 

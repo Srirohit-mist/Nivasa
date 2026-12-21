@@ -89,7 +89,7 @@ function postLoginPath(role, startMode) {
 export function AppProvider({ children }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const mode = location.pathname.startsWith('/landlord') ? 'landlord' : 'tenant';
+  const [mode, setMode] = useState(() => (loadLastMode() === 'landlord' ? 'landlord' : 'tenant'));
 
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
@@ -137,11 +137,23 @@ export function AppProvider({ children }) {
 
   const switchMode = useCallback((next) => {
     const target = next === 'landlord' ? 'landlord' : 'tenant';
+    setMode(target);
     saveLastMode(target);
     navigate(target === 'landlord' ? '/landlord' : '/discover');
   }, [navigate]);
 
-  /* Remember the mode the user is in, so the next login lands there. */
+  /* The URL sets the mode only on landlord-only routes. Shared pages such as
+     Profile and property details keep the current mode instead of resetting it. */
+  useEffect(() => {
+    if (!user?.id) return;
+    if (location.pathname.startsWith('/landlord')) {
+      setMode('landlord');
+    } else if (!/^\/(profile|property\/|admin)/.test(location.pathname)) {
+      setMode('tenant');
+    }
+  }, [location.pathname, user?.id]);
+
+  /* Remember the mode the user is in, so the next launch lands there. */
   useEffect(() => {
     if (user?.id) saveLastMode(mode);
   }, [mode, user?.id]);
@@ -207,6 +219,7 @@ export function AppProvider({ children }) {
     roleRef.current = null;
     setToken(null);
     setUser(null);
+    setMode('tenant');
     /* Public listings and stats stay loaded so browsing still works after logout. */
     setEnquiries([]);
     setLlListings([]);

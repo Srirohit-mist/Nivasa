@@ -1209,7 +1209,20 @@ export function LandlordRent() {
 
   useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
 
-  const totalRent = llListings.reduce((s, l) => s + (l.rent || 0), 0);
+  /* Rent is counted for every accepted tenant, so all accepted homes in a
+     building add to the total instead of only the listing's base rent. */
+  const acceptedRows = llEnquiries
+    .filter((e) => e.status === 'accepted')
+    .map((e) => {
+      const l = llListings.find((x) => x.id === e.listingId);
+      if (!l) return null;
+      return { key: 'e' + e.id, listingId: l.id, title: l.title, locality: l.locality, bhk: l.bhk, rent: l.rent || 0, tenant: e.name, accepted: true };
+    })
+    .filter(Boolean);
+  const rentRows = acceptedRows.length
+    ? acceptedRows
+    : llListings.map((l) => ({ key: 'l' + l.id, listingId: l.id, title: l.title, locality: l.locality, bhk: l.bhk, rent: l.rent || 0, accepted: false }));
+  const totalRent = rentRows.reduce((s, r) => s + r.rent, 0);
   const month = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
 
   return (
@@ -1231,15 +1244,23 @@ export function LandlordRent() {
           <>
             <div className="section-box">
               <div className="sb-title">📊 {month} — Expected Income</div>
-              {llListings.map((l) => {
-                const inqCount = llEnquiries.filter((e) => e.listingId === l.id).length;
+              {acceptedRows.length > 0 && (
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+                  Rent from all {acceptedRows.length} accepted home{acceptedRows.length === 1 ? '' : 's'}.
+                </div>
+              )}
+              {rentRows.map((r) => {
+                const inqCount = llEnquiries.filter((e) => e.listingId === r.listingId).length;
                 return (
-                  <div className="rent-row" key={l.id}>
+                  <div className="rent-row" key={r.key}>
                     <div>
-                      <div className="rent-tenant">{l.title}</div>
-                      <div className="rent-prop">📍 {l.locality} · {l.bhk} BHK{inqCount ? ` · 📬 ${inqCount} enquir${inqCount > 1 ? 'ies' : 'y'}` : ''}</div>
+                      <div className="rent-tenant">{r.title}</div>
+                      <div className="rent-prop">
+                        📍 {r.locality} · {r.bhk} BHK
+                        {r.accepted ? ` · 👤 ${r.tenant} accepted` : inqCount ? ` · 📬 ${inqCount} enquir${inqCount > 1 ? 'ies' : 'y'}` : ''}
+                      </div>
                     </div>
-                    <div className="rent-amount">{inr(l.rent)}/mo</div>
+                    <div className="rent-amount">{inr(r.rent)}/mo</div>
                   </div>
                 );
               })}

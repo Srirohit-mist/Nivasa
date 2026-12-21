@@ -636,6 +636,8 @@ app.post('/api/enquiry', auth, async (req, res) => {
       .eq('id', +listingId).maybeSingle();
     if (listingError) throw listingError;
     if (!listing) return res.status(404).json({ error: 'Listing not found.' });
+    if (listing.owner_id && listing.owner_id === req.user.id)
+      return res.status(403).json({ error: 'This is your own listing. You cannot enquire about it.' });
     const { data, error } = await supa.from('enquiries').insert({
       listing_id: +listingId, name: cleanName.slice(0, 120), phone: cleanPhone.slice(0, 20),
       message: String(message || '').trim().slice(0, 2000),
