@@ -18,6 +18,7 @@ export default function FilterDrawer() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const [loc, setLoc] = useState(applied.loc || '');
   const [maxRent, setMaxRent] = useState(applied.maxRent || '');
   const [bhk, setBhk] = useState(String(applied.bhk || ''));
   const [type, setType] = useState(applied.type || '');
@@ -47,13 +48,13 @@ export default function FilterDrawer() {
   }, []);
 
   const apply = () => {
-    applyFilters({ ...applied, maxRent: String(maxRent).trim(), bhk, type, furn, noBrok });
+    applyFilters({ ...applied, loc: loc.trim(), maxRent: String(maxRent).trim(), bhk, type, furn, noBrok });
     close();
   };
 
   const clear = () => {
-    setMaxRent(''); setBhk(''); setType(''); setFurn(''); setNoBrok(false);
-    applyFilters({ ...applied, maxRent: '', bhk: '', type: '', furn: '', noBrok: false });
+    setLoc(''); setMaxRent(''); setBhk(''); setType(''); setFurn(''); setNoBrok(false);
+    applyFilters({ ...applied, loc: '', maxRent: '', bhk: '', type: '', furn: '', noBrok: false });
     close();
   };
 
@@ -65,6 +66,15 @@ export default function FilterDrawer() {
         <div className="drawer-hdr">
           <div className="drawer-title" style={{ marginBottom: 0 }}>Filter homes</div>
           <button type="button" className="drawer-close" onClick={close} aria-label="Close filters">✕</button>
+        </div>
+        <div className="f-group">
+          <div className="f-label">📍 Location</div>
+          <input
+            className="f-input" id="f-loc" type="text" placeholder="Locality, city or PIN code (e.g. Gachibowli or 500032)"
+            value={loc} onChange={(e) => setLoc(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') apply(); }}
+          />
+          <div className="loc-fld-hint">If no homes match this place, we show the nearest homes in the same state. If the state has no rooms, we tell you.</div>
         </div>
         <div className="f-group">
           <div className="f-label">Max monthly rent (₹)</div>

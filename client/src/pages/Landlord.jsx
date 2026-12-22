@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import L from 'leaflet';
 import { useApp } from '../state/AppContext.jsx';
 import { api, apij } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
@@ -635,7 +636,8 @@ const emptyForm = (u, nextType = 'Apartment') => ({
   unitsTotal: nextType === 'Building' ? 20 : 1,
   unitNumber: '',
   unitLabelsText: '',
-  title: '', locality: '', address: '', society: '', type: nextType, bhk: '', furnishing: 'Unfurnished',
+  title: '', locality: '', address: '', pincode: '', city: 'Hyderabad', state: 'Telangana', lat: null, lng: null, locationLabel: '',
+  society: '', type: nextType, bhk: '', furnishing: 'Unfurnished',
   carpetArea: '', floor: '', totalFloors: '', ageYears: '', facing: '', availableFrom: '',
   description: '', amenities: [],
   rent: '', maintenance: '', parking: '', deposit: '',
@@ -652,6 +654,12 @@ function cloneSimilarForm(src, u) {
     title: src.title || src.society || '',
     locality: src.locality || '',
     address: src.address || '',
+    pincode: src.pincode || '',
+    city: src.city || 'Hyderabad',
+    state: src.state || 'Telangana',
+    lat: src.lat ?? null,
+    lng: src.lng ?? null,
+    locationLabel: src.locationLabel || '',
     society: src.society || '',
     type: src.type === 'Building' ? 'Apartment' : (src.type || 'Apartment'),
     bhk: src.bhk ?? '',
@@ -735,11 +743,102 @@ export function LandlordAdd() {
   const [publishedInfo, setPublishedInfo] = useState(null);
   const [startFlat, setStartFlat] = useState(101);
   const [flatsPerFloor, setFlatsPerFloor] = useState(4);
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoMsg, setGeoMsg] = useState('');
   const fileRef = useRef(null);
   const unitInputRef = useRef(null);
   const digiVerifiedRef = useRef(false);
+  const mapBoxRef = useRef(null);
+  const mapRef = useRef(null);
+  const pinMarkerRef = useRef(null);
+  const pendingCoordsRef = useRef(null);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  /* Mini map for the exact home location: tap the map or drag the pin. */
+  useEffect(() => {
+    if (mapRef.current || !mapBoxRef.current) return undefined;
+    const map = L.map(mapBoxRef.current, { zoomControl: true, attributionControl: false }).setView([17.4431, 78.3756], 11);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+    const pinIcon = L.divIcon({
+      className: '',
+      html: '<div class="ll-map-pin"><span></span></div>',
+      iconSize: [30, 38],
+      iconAnchor: [15, 36],
+    });
+    const putMarker = (lat, lng) => {
+      if (pinMarkerRef.current) {
+        pinMarkerRef.current.setLatLng([lat, lng]);
+      } else {
+        pinMarkerRef.current = L.marker([lat, lng], { icon: pinIcon, draggable: true, keyboard: false }).addTo(map);
+        pinMarkerRef.current.on('dragend', (ev) => {
+          const p = ev.target.getLatLng();
+          setForm((f) => ({ ...f, lat: p.lat, lng: p.lng }));
+          setGeoMsg('Exact spot updated. This is the pin tenants will see on the map.');
+        });
+      }
+    };
+    map.on('click', (ev) => {
+      putMarker(ev.latlng.lat, ev.latlng.lng);
+      setForm((f) => ({ ...f, lat: ev.latlng.lat, lng: ev.latlng.lng }));
+      setGeoMsg('Exact spot set. Drag the pin to fine-tune the building location.');
+    });
+    mapRef.current = { map, putMarker };
+    if (form.lat != null && form.lng != null && Number.isFinite(+form.lat) && Number.isFinite(+form.lng)) {
+      putMarker(+form.lat, +form.lng);
+      map.setView([+form.lat, +form.lng], 16);
+    }
+    const t = setTimeout(() => map.invalidateSize(), 140);
+    return () => {
+      clearTimeout(t);
+      if (pinMarkerRef.current) { pinMarkerRef.current.remove(); pinMarkerRef.current = null; }
+      map.remove();
+      mapRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const movePin = (lat, lng, zoom) => {
+    const m = mapRef.current;
+    if (!m) return;
+    m.putMarker(lat, lng);
+    m.map.setView([lat, lng], zoom || 17);
+    setTimeout(() => m.map.invalidateSize(), 60);
+  };
+
+  /* Ask the server to geocode the typed address, then put the pin there.
+     The landlord can still drag the pin or tap the map for the exact house. */
+  const locate = async () => {
+    if (!form.locality.trim() || !/^[1-9]\d{5}$/.test(String(form.pincode || '').trim())) {
+      setGeoMsg('Enter the locality and a valid 6-digit PIN code first, then tap Find on map.');
+      return null;
+    }
+    setGeoBusy(true);
+    setGeoMsg('Finding this address on the map…');
+    try {
+      const qs = new URLSearchParams({
+        address: form.address || '', locality: form.locality || '', city: form.city || '', state: form.state || '', pincode: form.pincode || '',
+      }).toString();
+      const g = await api('/api/geocode?' + qs);
+      if (!g?.found) {
+        setGeoMsg('Address not found automatically. Tap the map or drag the pin to your exact building location.');
+        return null;
+      }
+      setForm((f) => ({
+        ...f, lat: g.lat, lng: g.lng,
+        locationLabel: g.displayName || f.locationLabel || '',
+        pincode: f.pincode || g.pincode || '', city: f.city || g.city || '', state: f.state || g.state || '',
+      }));
+      movePin(g.lat, g.lng, 17);
+      setGeoMsg('Pin placed near this address. Drag the pin or tap the map to mark the exact house.');
+      return g;
+    } catch (e) {
+      setGeoMsg('Could not find it on the map: ' + e.message + '. Tap the map to place the pin.');
+      return null;
+    } finally {
+      setGeoBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (cloneBanner && unitInputRef.current) {
@@ -784,7 +883,10 @@ export function LandlordAdd() {
   };
 
   const startCloneMode = (source, sourcePhotos = []) => {
-    setForm(cloneSimilarForm(source, user));
+    const cloned = cloneSimilarForm(source, user);
+    setForm(cloned);
+    pendingCoordsRef.current = null;
+    if (cloned.lat != null && cloned.lng != null && Number.isFinite(+cloned.lat) && Number.isFinite(+cloned.lng)) movePin(+cloned.lat, +cloned.lng, 16);
     setPhotos(keepClonePhotos ? [...sourcePhotos] : []);
     setCloneBanner(source.society || source.title || source.locality || 'previous property');
     setPublishedInfo(null);
@@ -795,6 +897,12 @@ export function LandlordAdd() {
 
   const startFreshMode = (nextType = 'Apartment') => {
     setForm(emptyForm(user, nextType));
+    pendingCoordsRef.current = null;
+    setGeoMsg('');
+    if (mapRef.current) {
+      if (pinMarkerRef.current) { pinMarkerRef.current.remove(); pinMarkerRef.current = null; }
+      mapRef.current.map.setView([17.4431, 78.3756], 11);
+    }
     setPhotos([]);
     setCloneBanner('');
     setPublishedInfo(null);
@@ -803,36 +911,70 @@ export function LandlordAdd() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const submitWithAction = (action) => (e) => {
+  const submitWithAction = (action) => async (e) => {
     e?.preventDefault?.();
     setErr('');
     if (!form.title.trim() || !form.locality.trim() || !(+form.rent > 0) || !(+form.bhk > 0)) {
       setErr('Add a title, locality, BHK and monthly rent before continuing.');
       return;
     }
+    if (!form.address.trim()) {
+      setErr('Add the full street address / landmark.');
+      return;
+    }
+    if (!/^[1-9]\d{5}$/.test(String(form.pincode || '').trim())) {
+      setErr('Enter a valid 6-digit PIN code.');
+      return;
+    }
+    if (!form.city.trim() || !form.state.trim()) {
+      setErr('Add the city and state.');
+      return;
+    }
     if (form.ownerPhone && !PHONE_RE.test(form.ownerPhone)) {
       setErr('Enter a valid 10-digit contact number starting with 6–9.');
       return;
     }
+    let coords = (form.lat != null && form.lng != null && Number.isFinite(+form.lat) && Number.isFinite(+form.lng))
+      ? { lat: +form.lat, lng: +form.lng } : null;
+    if (!coords) {
+      const g = await locate();
+      if (!g) {
+        setErr('Set the exact location on the map: tap “Find my address on map”, then drag the pin or tap the map.');
+        return;
+      }
+      coords = { lat: g.lat, lng: g.lng };
+    }
+    pendingCoordsRef.current = coords;
     setPostAction(action);
     if (digiVerifiedRef.current) {
-      publish(action);
+      publish(action, coords);
     } else {
       setDigi(true);
     }
   };
 
-  const publish = async (actionOverride) => {
+  const publish = async (actionOverride, coordsOverride) => {
     if (publishing) return;
     const action = actionOverride || postAction || 'ask';
     setPublishing(true);
     setErr('');
     try {
+      let pin = coordsOverride || pendingCoordsRef.current || (
+        (form.lat != null && form.lng != null && Number.isFinite(+form.lat) && Number.isFinite(+form.lng))
+          ? { lat: +form.lat, lng: +form.lng } : null
+      );
+      if (!pin) {
+        const g = await locate();
+        if (!g) throw new Error('Set the exact location on the map: tap “Find my address on map”, then drag the pin or tap the map.');
+        pin = { lat: g.lat, lng: g.lng };
+      }
       const unitLabels = form.type === 'Building'
         ? String(form.unitLabelsText || '').split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).slice(0, 500)
         : [];
       const payload = {
         ...form,
+        lat: pin.lat, lng: pin.lng,
+        address: form.address.trim(), pincode: String(form.pincode).trim(), city: form.city.trim(), state: form.state.trim(),
         unitsTotal: Math.max(1, Math.min(500, Math.trunc(+form.unitsTotal) || 1)),
         unitNumber: form.type === 'Building' ? '' : String(form.unitNumber || '').trim(),
         unitLabels,
@@ -846,6 +988,7 @@ export function LandlordAdd() {
         deal: form.dealEnabled ? form.deal : null,
       };
       const savedListing = await apij('/api/listings', payload);
+      pendingCoordsRef.current = null;
       digiVerifiedRef.current = true;
       await Promise.all([refreshLL(true), refreshListings(true)]);
 
@@ -1033,7 +1176,39 @@ export function LandlordAdd() {
             <div className="f-group"><div className="f-label">Locality *</div><input className="f-input" placeholder="e.g. Gachibowli" value={form.locality} onChange={set('locality')} /></div>
             <div className="f-group"><div className="f-label">Society / Building</div><input className="f-input" placeholder="e.g. Prestige High Fields" value={form.society} onChange={set('society')} /></div>
           </div>
-          <div className="f-group"><div className="f-label">Full address / Landmark</div><input className="f-input" placeholder="Street, block or nearby landmark" value={form.address} onChange={set('address')} /></div>
+          <div className="f-group">
+            <div className="f-label">Full address / Street / Landmark *</div>
+            <input className="f-input" placeholder="House no., street, block or nearby landmark" value={form.address} onChange={set('address')} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
+            <div className="f-group">
+              <div className="f-label">PIN code *</div>
+              <input
+                className="f-input" type="tel" inputMode="numeric" maxLength={6} placeholder="e.g. 500032"
+                value={form.pincode}
+                onChange={(e) => setForm((f) => ({ ...f, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) }))}
+                onBlur={() => { if (/^[1-9]\d{5}$/.test(String(form.pincode || '')) && form.locality.trim() && (form.lat == null || form.lng == null)) locate(); }}
+              />
+            </div>
+            <div className="f-group"><div className="f-label">City *</div><input className="f-input" placeholder="e.g. Hyderabad" value={form.city} onChange={set('city')} /></div>
+          </div>
+          <div className="f-group"><div className="f-label">State *</div><input className="f-input" placeholder="e.g. Telangana" value={form.state} onChange={set('state')} /></div>
+          <div className="ll-geo-box">
+            <div className="ll-geo-top">
+              <div className={'ll-geo-status' + (form.lat != null && form.lng != null ? ' set' : '')}>
+                {form.lat != null && form.lng != null ? '✅ Exact map point set' : '📍 Place your home on the map'}
+              </div>
+              <button type="button" className="btn-ghost ll-geo-btn" disabled={geoBusy} onClick={locate}>
+                {geoBusy ? 'Locating…' : 'Find my address on map'}
+              </button>
+            </div>
+            {form.locationLabel && <div className="ll-geo-label">{form.locationLabel}</div>}
+            <div className="ll-loc-map"><div ref={mapBoxRef} id="llLocationMap" /></div>
+            <div className="sp-hint">{geoMsg || 'Tap the map or drag the pin onto your exact building. Tenants see this exact point on the Map page.'}</div>
+            {form.lat != null && form.lng != null && (
+              <div className="ll-geo-coords">Lat {Number(form.lat).toFixed(6)}, Lng {Number(form.lng).toFixed(6)}</div>
+            )}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 10px' }}>
             <div className="f-group">
               <div className="f-label">Type</div>

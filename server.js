@@ -247,6 +247,119 @@ const LOCALITY_COORDS = {
   'Nanakramguda':  { lat:17.4262,lng:78.3461 }, 'Begumpet':     { lat:17.4432,lng:78.4683 },
 };
 
+/* ── Location helpers: geocoding, exact map pin, nearest search ── */
+const NOMINATIM_UA = 'NivasaRentalApp/1.0 (https://nivasa-tau.vercel.app)';
+const geoCache = new Map();
+let geoLastCallAt = 0;
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const normKey = (s) => String(s || '').trim().toLowerCase();
+
+async function nominatimSearch(query) {
+  const q = String(query || '').trim();
+  const key = normKey(q);
+  if (!key || key.length < 3) return null;
+  const cached = geoCache.get(key);
+  if (cached && Date.now() - cached.at < 86400000) return cached.value;
+  const wait = Math.max(0, 1150 - (Date.now() - geoLastCallAt));
+  if (wait) await sleepMs(wait);
+  geoLastCallAt = Date.now();
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 7000);
+    const url = new URL('https://nominatim.openstreetmap.org/search');
+    url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('addressdetails', '1');
+    url.searchParams.set('limit', '1');
+    url.searchParams.set('countrycodes', 'in');
+    url.searchParams.set('q', q);
+    const r = await fetch(url, { headers: { 'User-Agent': NOMINATIM_UA, 'Accept-Language': 'en' }, signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const arr = await r.json();
+    const x = Array.isArray(arr) ? arr[0] : null;
+    const value = x && Number.isFinite(+x.lat) && Number.isFinite(+x.lon) ? {
+      lat: +x.lat,
+      lng: +x.lon,
+      displayName: String(x.display_name || '').slice(0, 200),
+      state: String(x.address?.state || x.address?.region || '').trim(),
+      city: String(x.address?.city || x.address?.town || x.address?.state_district || x.address?.county || '').trim(),
+      pincode: String(x.address?.postcode || '').trim(),
+    } : null;
+    if (geoCache.size > 500) geoCache.clear();
+    geoCache.set(key, { at: Date.now(), value });
+    return value;
+  } catch { return null; }
+}
+
+/* Resolve a free-text place (locality, city or 6-digit PIN code) for search. */
+async function geocodeQuery(text) {
+  const t = String(text || '').trim();
+  if (!t) return null;
+  if (/^[1-9]\d{5}$/.test(t)) {
+    const pin = await nominatimSearch(`${t}, India`);
+    if (pin) return { ...pin, pincode: t };
+  }
+  return (await nominatimSearch(`${t}, India`)) || (await nominatimSearch(t));
+}
+
+/* Resolve a landlord's address. Tries the street address first, then the
+   locality + PIN code, so the result is as close to the home as possible. */
+async function geocodeListing({ address = '', locality = '', city = '', state = '', pincode = '' } = {}) {
+  const pin = String(pincode || '').trim();
+  const loc = String(locality || '').trim();
+  const cty = String(city || '').trim();
+  const st = String(state || '').trim();
+  const addr = String(address || '').trim();
+  const queries = [];
+  if (addr) queries.push([addr, loc, cty, st, pin].filter(Boolean).join(', '));
+  if (loc || pin) queries.push([loc, cty, st, pin].filter(Boolean).join(', '));
+  if (pin) queries.push([pin, cty || loc, st, 'India'].filter(Boolean).join(', '));
+  if (loc) queries.push([loc, cty, st, 'India'].filter(Boolean).join(', '));
+  const seen = new Set();
+  for (const q of queries) {
+    const k = normKey(q);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    const g = await nominatimSearch(q);
+    if (g) {
+      return { ...g, pincode: pin || g.pincode || '', city: cty || g.city || '', state: st || g.state || '' };
+    }
+  }
+  return null;
+}
+
+function localityCoord(name) {
+  const want = normKey(name);
+  if (!want) return null;
+  const key = Object.keys(LOCALITY_COORDS).find((k) => normKey(k) === want);
+  return key ? LOCALITY_COORDS[key] : null;
+}
+function listingCoords(l) {
+  const hasLat = l.lat !== '' && l.lat != null && Number.isFinite(+l.lat);
+  const hasLng = l.lng !== '' && l.lng != null && Number.isFinite(+l.lng);
+  if (hasLat && hasLng) return { lat: +l.lat, lng: +l.lng, exact: true };
+  const c = localityCoord(l.locality) || { lat: 17.4431, lng: 78.3756 };
+  return {
+    lat: c.lat + (((l.id * 7) % 19) - 9) * 0.003,
+    lng: c.lng + (((l.id * 13) % 19) - 9) * 0.003,
+    exact: false,
+  };
+}
+function listingState(l) {
+  if (l.state) return String(l.state).trim();
+  if (localityCoord(l.locality)) return 'Telangana';
+  return '';
+}
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const sameState = (a, b) => normKey(a) !== '' && normKey(a) === normKey(b);
+
 /* Convert snake_case DB row → camelCase listing object.
    The JSONB column nearby_places also stores booking data (unitsTotal, unitsBooked)
    so no database migration is needed. Older rows hold a plain array of places. */
@@ -280,6 +393,10 @@ function fromDb(r) {
   const deal = cleanDeal(meta.deal);
   return {
     id: r.id, title: r.title, locality: r.locality, address: r.address || r.locality,
+    pincode: String(meta.pincode || '').trim(), city: String(meta.city || '').trim(), state: String(meta.state || '').trim(),
+    lat: (meta.lat === '' || meta.lat == null || !Number.isFinite(+meta.lat)) ? null : +meta.lat,
+    lng: (meta.lng === '' || meta.lng == null || !Number.isFinite(+meta.lng)) ? null : +meta.lng,
+    locationLabel: String(meta.locationLabel || '').trim(),
     type: r.type || 'Apartment', bhk: r.bhk, furnishing: r.furnishing || 'Unfurnished',
     rent: r.rent, maintenance: r.maintenance || 0, parking: r.parking || 0,
     deposit: r.deposit, brokerage: r.brokerage || 0,
@@ -347,11 +464,14 @@ function computeFlags(l, allListings) {
 }
 
 function enrich(l, allListings) {
-  const coords = LOCALITY_COORDS[l.locality] || { lat:17.4431,lng:78.3756 };
+  const coords = listingCoords(l);
   return {
     ...l,
-    lat: coords.lat + (((l.id * 7) % 19) - 9) * 0.003,
-    lng: coords.lng + (((l.id * 13) % 19) - 9) * 0.003,
+    lat: coords.lat,
+    lng: coords.lng,
+    exactLocation: coords.exact,
+    state: l.state || listingState(l),
+    city: l.city || (localityCoord(l.locality) ? 'Hyderabad' : ''),
     dealGuard: dealGuard(l),
     flags: computeFlags(l, allListings),
   };
@@ -370,10 +490,10 @@ const isAvailable = (l) => (l.unitsBooked || 0) < (l.unitsTotal || 1);
    LISTING ENDPOINTS
 ═══════════════════════════════════════ */
 
-// GET /api/listings — search + filter
+// GET /api/listings — search + filter (+ location filter with nearest fallback)
 app.get('/api/listings', async (req, res) => {
   try {
-    const { q='', maxRent, bhk, type, furnishing, noBrokerage } = req.query;
+    const { q='', loc='', maxRent, bhk, type, furnishing, noBrokerage } = req.query;
     let query = supa.from('listings').select('*').order('id');
     if (maxRent)              query = query.lte('rent', +maxRent);
     if (bhk)                  query = query.eq('bhk', +bhk);
@@ -410,8 +530,78 @@ app.get('/api/listings', async (req, res) => {
       scored.sort((a, b) => b.score - a.score || a.l.id - b.l.id);
       listings = scored.map(x => x.l);
     }
-    res.json(listings.map(l=>enrich(l,listings)));
+
+    /* Location filter: exact matches first; otherwise nearest homes in the
+       same state. When the state has no available homes at all, say so. */
+    const locTerm = String(loc || '').trim();
+    let location = null;
+    if (locTerm) {
+      const tokens = locTerm.toLowerCase().split(/[\s,./-]+/).filter((t) => t.length >= 2);
+      const fieldsOf = (l) => [l.title, l.locality, l.society, l.address, l.city, l.state, l.pincode].map((x) => String(x || '').toLowerCase());
+      const exact = tokens.length
+        ? listings.filter((l) => { const f = fieldsOf(l); return tokens.every((t) => f.some((x) => x.includes(t))); })
+        : [];
+      if (exact.length) {
+        listings = exact;
+        const states = [...new Set(exact.map(listingState).filter(Boolean))];
+        location = { requested: locTerm, exact: true, state: states.length === 1 ? states[0] : '', count: exact.length };
+      } else {
+        const geo = await geocodeQuery(locTerm);
+        if (!geo) {
+          listings = [];
+          location = { requested: locTerm, exact: false, notice: 'not_found' };
+        } else {
+          const reqState = geo.state || '';
+          const pool = reqState ? listings.filter((l) => sameState(listingState(l), reqState)) : listings;
+          if (!pool.length) {
+            const allAvailable = (await fetchAll()).filter(isAvailable);
+            const stateHasHomes = reqState ? allAvailable.some((l) => sameState(listingState(l), reqState)) : allAvailable.length > 0;
+            listings = [];
+            location = stateHasHomes
+              ? { requested: locTerm, exact: false, notice: 'no_match', state: reqState, city: geo.city || '' }
+              : { requested: locTerm, exact: false, notice: 'not_available_in_state', state: reqState, city: geo.city || '' };
+          } else {
+            const ranked = pool
+              .map((l) => { const c = listingCoords(l); return { l, d: haversineKm(geo.lat, geo.lng, c.lat, c.lng) }; })
+              .sort((a, b) => a.d - b.d);
+            const nearest = ranked.slice(0, 12);
+            const distances = {};
+            nearest.forEach((x) => { distances[x.l.id] = Math.round(x.d * 10) / 10; });
+            listings = nearest.map((x) => x.l);
+            location = {
+              requested: locTerm, exact: false, notice: 'nearest', state: reqState, city: geo.city || '',
+              origin: { lat: geo.lat, lng: geo.lng },
+              maxKm: nearest.length ? Math.ceil(Math.max(...nearest.map((x) => x.d))) : 0,
+              distances,
+            };
+          }
+        }
+      }
+    }
+
+    const out = listings.map((l) => {
+      const e = enrich(l, listings);
+      if (location?.distances && location.distances[l.id] != null) e.distanceKm = location.distances[l.id];
+      return e;
+    });
+    res.json(location ? { items: out, location } : out);
   } catch (e) { console.error(e); res.status(500).json({ error: e.message }); }
+});
+
+// GET /api/geocode — resolve a typed place or a landlord address to map coordinates
+app.get('/api/geocode', async (req, res) => {
+  try {
+    const { q, address, locality, city, state, pincode } = req.query;
+    const g = q
+      ? await geocodeQuery(q)
+      : await geocodeListing({ address, locality, city, state, pincode });
+    if (!g) return res.json({ found: false });
+    res.json({
+      found: true,
+      lat: g.lat, lng: g.lng, state: g.state || '', city: g.city || '', pincode: g.pincode || '',
+      displayName: g.displayName || '',
+    });
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // GET /api/listings/:id — single listing with full detail
@@ -430,10 +620,28 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
     const b = req.body || {};
     if (!b.title || !b.locality || !(+b.rent > 0) || !(+b.bhk > 0))
       return res.status(400).json({ error: 'Missing: title, locality, rent, bhk' });
+    const address = String(b.address || '').trim();
+    const pincode = String(b.pincode || '').trim();
+    const city = String(b.city || '').trim();
+    const stateName = String(b.state || '').trim();
+    if (!address) return res.status(400).json({ error: 'Add the full street address / landmark.' });
+    if (!/^[1-9]\d{5}$/.test(pincode)) return res.status(400).json({ error: 'Enter a valid 6-digit PIN code.' });
+    if (!city || !stateName) return res.status(400).json({ error: 'Add the city and state.' });
+    let lat = (b.lat === '' || b.lat == null) ? NaN : +b.lat;
+    let lng = (b.lng === '' || b.lng == null) ? NaN : +b.lng;
+    let geo = null;
+    /* Prefer the exact pin chosen by the landlord on the map. Otherwise
+       geocode the address and refuse listings we cannot place on the map. */
+    if (!(Number.isFinite(lat) && Number.isFinite(lng) && lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98)) {
+      lat = NaN; lng = NaN;
+      geo = await geocodeListing({ address, locality: b.locality, city, state: stateName, pincode });
+      if (!geo) return res.status(422).json({ error: 'We could not find this address on the map. Check the address or PIN code, or pick the exact spot on the map in the form.' });
+      lat = geo.lat; lng = geo.lng;
+    }
     const num = v => (v===''||v==null ? 0 : +v);
     const { data, error } = await supa.from('listings').insert({
       owner_id: req.user.id,
-      title: b.title, locality: b.locality, address: b.address || b.locality,
+      title: b.title, locality: b.locality, address: address || b.locality,
       type: b.type || 'Apartment', bhk: +b.bhk, furnishing: b.furnishing || 'Unfurnished',
       rent: +b.rent, maintenance: num(b.maintenance), parking: num(b.parking),
       deposit: (b.deposit===''||b.deposit==null) ? null : +b.deposit,
@@ -462,6 +670,8 @@ app.post('/api/listings', auth, requireLandlord, async (req, res) => {
           ? { unitLabels: b.unitLabels.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 500) }
           : {}),
         ...(cleanDeal(b.deal) ? { deal: cleanDeal(b.deal) } : {}),
+        lat, lng, pincode, city, state: stateName,
+        locationLabel: String(geo?.displayName || b.locationLabel || '').slice(0, 200),
       },
       price_trend: [+b.rent,+b.rent,+b.rent,+b.rent,+b.rent,+b.rent], tags: [],
     }).select().single();
@@ -483,6 +693,26 @@ app.patch('/api/listings/:id', auth, requireLandlord, async (req, res) => {
     const numOr = (v, prev) => (v === undefined ? prev : (v === '' || v === null ? null : +v));
     const zeroOr = (v, prev) => (v === undefined ? prev : (v === '' || v === null ? 0 : +v));
     const meta = listingMeta(row);
+    let geoPatch = {};
+    if (b.pincode !== undefined && !/^[1-9]\d{5}$/.test(String(b.pincode || '').trim())) return res.status(400).json({ error: 'Enter a valid 6-digit PIN code.' });
+    if (b.lat != null && b.lng != null && Number.isFinite(+b.lat) && Number.isFinite(+b.lng) && +b.lat >= 6 && +b.lat <= 38 && +b.lng >= 68 && +b.lng <= 98) {
+      geoPatch = { lat: +b.lat, lng: +b.lng, ...(b.locationLabel !== undefined ? { locationLabel: String(b.locationLabel || '').slice(0, 200) } : {}) };
+    } else if (b.address !== undefined || b.pincode !== undefined || b.locality !== undefined) {
+      const g = await geocodeListing({
+        address: b.address !== undefined ? b.address : row.address,
+        locality: b.locality !== undefined ? b.locality : row.locality,
+        city: b.city !== undefined ? b.city : meta.city,
+        state: b.state !== undefined ? b.state : meta.state,
+        pincode: b.pincode !== undefined ? b.pincode : meta.pincode,
+      });
+      if (g) geoPatch = {
+        lat: g.lat, lng: g.lng,
+        ...(b.pincode === undefined && g.pincode ? { pincode: g.pincode } : {}),
+        ...(b.city === undefined && g.city ? { city: g.city } : {}),
+        ...(b.state === undefined && g.state ? { state: g.state } : {}),
+        ...(g.displayName ? { locationLabel: g.displayName } : {}),
+      };
+    }
     const unitsTotal = b.unitsTotal !== undefined ? Math.max(1, Math.min(500, Math.trunc(+b.unitsTotal) || 1)) : Math.max(1, Number(meta.unitsTotal) || 1);
     const unitsBooked = Math.min(unitsTotal, Math.max(0, b.unitsBooked !== undefined ? (Math.trunc(+b.unitsBooked) || 0) : (Number(meta.unitsBooked) || 0)));
     const patch = {
@@ -517,6 +747,10 @@ app.patch('/api/listings/:id', auth, requireLandlord, async (req, res) => {
           ? { unitLabels: Array.isArray(b.unitLabels) ? b.unitLabels.map((u) => String(u || '').trim()).filter(Boolean).slice(0, 500) : [] }
           : {}),
         ...(b.deal !== undefined ? { deal: cleanDeal(b.deal) } : {}),
+        ...(b.pincode !== undefined ? { pincode: String(b.pincode || '').trim() } : {}),
+        ...(b.city !== undefined ? { city: String(b.city || '').trim() } : {}),
+        ...(b.state !== undefined ? { state: String(b.state || '').trim() } : {}),
+        ...geoPatch,
       }),
     };
     const { data, error } = await supa.from('listings').update(patch).eq('id', row.id).select().single();
@@ -1258,6 +1492,13 @@ app.post('/api/condition-reports', auth, async (req, res) => {
     if (!listingId || !String(area).trim() || !String(description).trim()) return res.status(400).json({ error: 'Choose a listing and describe the location and condition.' });
     const { data: listing, error: listingError } = await supa.from('listings').select('id, owner_id').eq('id', +listingId).single();
     if (listingError || !listing) return res.status(404).json({ error: 'Listing not found.' });
+    /* A condition report can be added only by a tenant whose enquiry for this home was accepted. */
+    const { data: rental, error: rentalError } = await supa.from('enquiries').select('id')
+      .eq('listing_id', +listingId).eq('tenant_id', req.user.id).eq('status', 'accepted').limit(1);
+    if (rentalError) throw rentalError;
+    if (!rental || !rental.length) {
+      return res.status(403).json({ error: 'You can add a condition report only for a property you rent. Your enquiry for this property must be accepted by the landlord first.' });
+    }
     const safeEvidence = Array.isArray(evidence) ? evidence.slice(0, 10).filter(item => item && typeof item.path === 'string' && item.path.startsWith(`evidence/${req.user.id}/`)).map(item => ({
       path: item.path, filename: String(item.filename || 'evidence').slice(0, 180), mime: item.mime, bytes: +item.bytes || 0, sha256: item.sha256,
     })) : [];
@@ -1291,10 +1532,17 @@ app.post('/api/condition-reports', auth, async (req, res) => {
 
 app.get('/api/condition-reports', auth, async (req, res) => {
   try {
-    const { data: own, error: ownError } = await supa.from('condition_reports').select('*').eq('submitted_by', req.user.id).order('created_at', { ascending: false });
-    if (ownError) throw ownError;
-    let reports = own || [];
-    {
+    const listingId = req.query.listingId ? +req.query.listingId : null;
+    let reports = [];
+    if (listingId) {
+      /* Any signed-in user can read a property's previous condition history. */
+      const { data, error } = await supa.from('condition_reports').select('*').eq('listing_id', listingId).order('created_at', { ascending: false });
+      if (error) throw error;
+      reports = data || [];
+    } else {
+      const { data: own, error: ownError } = await supa.from('condition_reports').select('*').eq('submitted_by', req.user.id).order('created_at', { ascending: false });
+      if (ownError) throw ownError;
+      reports = own || [];
       const { data: listings, error: listingsError } = await supa.from('listings').select('id').eq('owner_id', req.user.id);
       if (listingsError) throw listingsError;
       const ids = (listings || []).map(l => l.id);

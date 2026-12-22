@@ -25,10 +25,10 @@ function parseOAuthRedirect(url) {
 export const AppCtx = createContext(null);
 export const useApp = () => useContext(AppCtx);
 
-export const EMPTY_FILTERS = { q: '', maxRent: '', bhk: '', type: '', furn: '', noBrok: false };
+export const EMPTY_FILTERS = { q: '', loc: '', maxRent: '', bhk: '', type: '', furn: '', noBrok: false };
 
 export function filterCount(f) {
-  return [f?.maxRent, f?.bhk, f?.type, f?.furn, f?.noBrok].filter(Boolean).length;
+  return [f?.loc, f?.maxRent, f?.bhk, f?.type, f?.furn, f?.noBrok].filter(Boolean).length;
 }
 
 const loadLS = (key, fallback) => {
@@ -42,6 +42,7 @@ const saveLS = (key, val) => { try { localStorage.setItem(key, JSON.stringify(va
 function buildQuery(f) {
   const p = new URLSearchParams();
   if (f.q && f.q.trim()) p.set('q', f.q.trim());
+  if (f.loc && f.loc.trim()) p.set('loc', f.loc.trim());
   if (f.maxRent) p.set('maxRent', f.maxRent);
   if (f.bhk) p.set('bhk', f.bhk);
   if (f.type) p.set('type', f.type);
@@ -106,6 +107,7 @@ export function AppProvider({ children }) {
   const [listings, setListings] = useState([]);
   const [listLoading, setListLoading] = useState(true);
   const [applied, setApplied] = useState(EMPTY_FILTERS);
+  const [locationInfo, setLocationInfo] = useState(null);
   const [stats, setStats] = useState({ totalListings: 0, localities: 0, noBrokerage: 0, avgRent: 0, verified: 0 });
 
   const [enquiries, setEnquiries] = useState([]);
@@ -495,7 +497,9 @@ export function AppProvider({ children }) {
     const qs = buildQuery(f);
     if (!silent) setListLoading(true);
     try {
-      const list = await api('/api/listings' + (qs ? '?' + qs : ''));
+      const res = await api('/api/listings' + (qs ? '?' + qs : ''));
+      const list = Array.isArray(res) ? res : (res?.items || []);
+      setLocationInfo(Array.isArray(res) ? null : (res?.location || null));
       const sig = listingSig(list);
       if (sig !== listSigRef.current) {
         listSigRef.current = sig;
@@ -760,7 +764,7 @@ export function AppProvider({ children }) {
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     authOpen, openAuth, closeAuth,
     known, remember, ensureListing,
-    listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
+    listings, listLoading, applied, locationInfo, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries,
     llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked,
@@ -773,7 +777,7 @@ export function AppProvider({ children }) {
     needsProfile, pendingProfile, signInWithGoogle, completeGoogleProfile, cancelGoogleProfile,
     authOpen, openAuth, closeAuth,
     known, remember, ensureListing,
-    listings, listLoading, applied, stats, applyFilters, applyTenantSearch, refreshListings,
+    listings, listLoading, applied, locationInfo, stats, applyFilters, applyTenantSearch, refreshListings,
     enquiries, refreshMyEnquiries, llListings, llEnquiries, llLoading, refreshLL, patchLLEnquiry,
     saved, recent, picked, addRecent, toggleSaved, togglePicked, prefs, setPref,
     lastEvent, workspaceTick, adminTick, toast, showToast,

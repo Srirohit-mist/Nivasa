@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useApp, filterCount } from '../state/AppContext.jsx';
+import { useApp, filterCount, EMPTY_FILTERS } from '../state/AppContext.jsx';
 import { api } from '../lib/api.js';
 import { inr, stars, TI } from '../lib/format.js';
 import { Photo, Avatar } from '../components/ui.jsx';
@@ -60,8 +60,8 @@ let hasPlayedDealsEntrance = false;
 
 export default function Discover({ splashBusy = false }) {
   const {
-    user, listings, listLoading, applied, stats,
-    saved, picked, applyTenantSearch, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode, openAuth,
+    user, listings, listLoading, applied, locationInfo, stats,
+    saved, picked, applyTenantSearch, applyFilters, toggleSaved, togglePicked, addRecent, logout, showToast, switchMode, openAuth,
   } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
@@ -416,27 +416,76 @@ export default function Discover({ splashBusy = false }) {
         <span className="sec-link" onClick={() => navigate('/map')}>View on map ↗</span>
       </div>
 
+      {locationInfo && locationInfo.requested && (
+        <div className={'loc-note' + (locationInfo.exact ? '' : ' nearest')}>
+          <span>
+            {locationInfo.notice === 'nearest'
+              ? `📍 No homes in “${locationInfo.requested}”. Showing nearest homes${locationInfo.state ? ` in ${locationInfo.state}` : ''} — closest first${locationInfo.maxKm ? ` (up to ${locationInfo.maxKm} km away)` : ''}.`
+              : locationInfo.notice === 'not_available_in_state'
+                ? `📍 Not available in ${locationInfo.state || 'your state'} for “${locationInfo.requested}”.`
+                : locationInfo.notice === 'no_match'
+                  ? `📍 No homes in ${locationInfo.state || 'that state'} match these filters for “${locationInfo.requested}”.`
+                  : locationInfo.notice === 'not_found'
+                    ? `📍 We could not find “${locationInfo.requested}”.`
+                    : `📍 Showing homes in “${locationInfo.requested}”`}
+          </span>
+          <button type="button" className="loc-clear" onClick={() => applyFilters({ ...applied, loc: '' })}>Clear location ✕</button>
+        </div>
+      )}
+
       <div className="list-grid" id="listGrid">
         {listLoading ? (
           <><div className="skel skel-card" /><div className="skel skel-card" /><div className="skel skel-card" /></>
         ) : !sorted.length ? (
           <div className="empty" style={{ gridColumn: '1 / -1' }}>
-            <div className="empty-ico">🔍</div>
-            <div className="empty-ttl">{q.trim() ? 'No listing available' : 'No homes found'}</div>
+            <div className="empty-ico">{locationInfo?.notice === 'not_available_in_state' ? '📍' : '🔍'}</div>
+            <div className="empty-ttl">
+              {locationInfo?.notice === 'not_available_in_state'
+                ? 'Not available in your state'
+                : locationInfo?.notice === 'no_match'
+                  ? 'No matching homes'
+                  : locationInfo?.notice === 'not_found'
+                    ? 'Location not found'
+                    : q.trim() ? 'No listing available' : 'No homes found'}
+            </div>
             <p className="empty-sub">
-              {q.trim()
-                ? `No listing available matching "${q.trim()}". Try another property name or locality.`
-                : 'Try adjusting your filters.'}
+              {locationInfo?.notice === 'not_available_in_state'
+                ? `No rooms are available in ${locationInfo.state || 'your state'} right now. Try another city, or clear the location filter.`
+                : locationInfo?.notice === 'no_match'
+                  ? `No homes in ${locationInfo.state || 'that state'} match these filters. Remove a filter or try a nearby city.`
+                  : locationInfo?.notice === 'not_found'
+                    ? 'Check the spelling, or search by locality, city or a 6-digit PIN code.'
+                    : q.trim()
+                      ? `No listing available matching "${q.trim()}". Try another property name or locality.`
+                      : 'Try adjusting your filters.'}
             </p>
-            {(q.trim() || filtersActive > 0) && (
-              <button
-                type="button"
-                className="btn-ghost"
-                style={{ width: 'auto', margin: '12px auto 0', padding: '9px 18px' }}
-                onClick={() => { setQ(''); runSearch('', true); }}
-              >
-                Show all homes
-              </button>
+            {(locationInfo?.requested || q.trim() || filtersActive > 0) && (
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                {locationInfo?.requested && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ width: 'auto', margin: '12px 0 0', padding: '9px 18px' }}
+                    onClick={() => applyFilters({ ...applied, loc: '' })}
+                  >
+                    Clear location
+                  </button>
+                )}
+                {(q.trim() || filtersActive > 0) && (
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    style={{ width: 'auto', margin: '12px 0 0', padding: '9px 18px' }}
+                    onClick={() => {
+                      setQ('');
+                      if (locationInfo?.requested) applyFilters({ ...EMPTY_FILTERS });
+                      else runSearch('', true);
+                    }}
+                  >
+                    Show all homes
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : shown.map((l) => {
@@ -470,7 +519,7 @@ export default function Discover({ splashBusy = false }) {
                   {l.type === 'Building' && l.unitsTotal > 1 ? ` · ${l.availableUnits ?? l.unitsTotal} flats free` : ''}
                 </div>
                 <div className="lcard-name">{l.title}</div>
-                <div className="lcard-loc">📍 {l.locality}</div>
+                <div className="lcard-loc">📍 {l.locality}{l.distanceKm != null ? ` · ${l.distanceKm} km away` : ''}</div>
                 <div className="lcard-specs">
                   {l.carpetArea ? <span className="spec">📐 {l.carpetArea} sqft</span> : null}
                   {l.floor ? <span className="spec">🏢 Fl.{l.floor}/{l.totalFloors || '?'}</span> : null}

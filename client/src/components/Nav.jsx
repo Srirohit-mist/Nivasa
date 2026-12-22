@@ -82,7 +82,7 @@ function MoreMenu({ open, onClose, items }) {
             role="menuitem"
             onClick={() => { onClose(); it.onClick(); }}
           >
-            <span className="more-item-ico">{it.icon}</span>
+            <span className={'more-item-ico' + (it.iconClass ? ' ' + it.iconClass : '')}>{it.icon}</span>
             <span style={{ flex: 1 }}>
               {it.label}
               {it.sub ? <span className="more-item-sub">{it.sub}</span> : null}
@@ -110,8 +110,9 @@ export function TenantNav() {
   };
 
   const moreActive = is('/workspace') || is('/split') || is('/admin') || is('/profile');
+  const profileAvatar = <Avatar user={user} className="avatar-circle more-avatar" />;
   const moreItems = [
-    { key: 'profile', label: user ? (user.name || 'Profile') : 'Profile', sub: user ? `${saved.size} saved · View details & photo` : 'Log in to save homes & upload photo', icon: ICONS.profile, onClick: () => navigate('/profile') },
+    { key: 'profile', label: user ? (user.name || 'Profile') : 'Profile', sub: user ? `${saved.size} saved · View details & photo` : 'Log in to save homes & upload photo', icon: profileAvatar, iconClass: 'pfp', onClick: () => navigate('/profile') },
     ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
     { key: 'landlord', label: 'Switch to Landlord', sub: 'List properties and manage enquiries', icon: ICONS.switchMode, onClick: () => { if (!user) { openAuth('/landlord/add'); return; } switchMode('landlord'); } },
     { key: 'match', label: 'Perfect match', sub: 'AI picks homes for your budget', icon: ICONS.match, onClick: () => navigate('/match') },
@@ -212,8 +213,9 @@ export function LandlordNav() {
     else showToast('Logout cancelled');
   };
 
-  const moreActive = is('/landlord/workspace') || is('/landlord/rent') || is('/admin');
+  const moreActive = is('/landlord/workspace') || is('/landlord/rent') || is('/admin') || is('/profile');
   const moreItems = [
+    { key: 'profile', label: user ? (user.name || 'Profile') : 'Profile', sub: user?.avatarUrl ? 'View profile & photo' : 'View profile · add your photo', icon: <Avatar user={user} className="avatar-circle more-avatar" />, iconClass: 'pfp', onClick: () => navigate('/profile') },
     ...(user?.isAdmin ? [{ key: 'admin', label: 'Admin console', sub: 'Manage users, bans and listings', icon: ICONS.admin, onClick: () => navigate('/admin') }] : []),
     { key: 'tenant', label: 'Switch to Tenant', sub: 'Browse homes and map view', icon: ICONS.switchMode, onClick: () => switchMode('tenant') },
     { key: 'workspace', label: 'Workspace', sub: 'Tenant chats and condition reports', icon: ICONS.workspace, onClick: () => navigate('/landlord/workspace') },
