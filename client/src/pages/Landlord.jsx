@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useApp } from '../state/AppContext.jsx';
 import { api, apij } from '../lib/api.js';
 import { sb } from '../lib/supabase.js';
-import { inr, TI, PHONE_RE, digits } from '../lib/format.js';
+import { inr, TI, PHONE_RE, digits, monthKey, monthName, monthShort, shiftMonth } from '../lib/format.js';
 import { DigiLocker, Modal, Photo, Avatar } from '../components/ui.jsx';
 
 const COMMON_AMENITIES = [
@@ -1205,25 +1205,97 @@ export function LandlordAdd() {
 }
 
 export function LandlordRent() {
-  const { llListings, llEnquiries, refreshLL } = useApp();
+  const { llListings, llEnquiries, refreshLL, lastEvent, showToast } = useApp();
+  const [marks, setMarks] = useState({});
+  const [month, setMonth] = useState(() => monthKey());
+  const [busyKey, setBusyKey] = useState('');
+  const currentMonth = monthKey();
 
-  useEffect(() => { window.scrollTo(0, 0); refreshLL(true); }, [refreshLL]);
+  const loadMarks = useCallback(async (silent = true) => {
+    try {
+      const r = await api('/api/landlord/rent-marks');
+      setMarks(r?.marks || {});
+    } catch (e) {
+      if (!silent) showToast('Could not load rent payments. ' + e.message);
+    }
+  }, [showToast]);
+
+  useEffect(() => { window.scrollTo(0, 0); refreshLL(true); loadMarks(false); }, [refreshLL, loadMarks]);
+
+  /* Live sync: marks made on another device or refreshed anywhere. */
+  useEffect(() => {
+    if (!lastEvent || lastEvent.kind !== 'rent') return;
+    if (lastEvent.userId && lastEvent.userId !== lastEvent.actorId) loadMarks();
+    else loadMarks();
+  }, [lastEvent, loadMarks]);
+
+  useEffect(() => {
+    const wake = () => { if (document.visibilityState !== 'hidden') loadMarks(); };
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [loadMarks]);
 
   /* Rent is counted for every accepted tenant, so all accepted homes in a
-     building add to the total instead of only the listing's base rent. */
+     building add to the total instead of only the listing's base rent.
+     An accepted tenant starts counting from the month of their enquiry. */
   const acceptedRows = llEnquiries
     .filter((e) => e.status === 'accepted')
     .map((e) => {
       const l = llListings.find((x) => x.id === e.listingId);
       if (!l) return null;
-      return { key: 'e' + e.id, listingId: l.id, title: l.title, locality: l.locality, bhk: l.bhk, rent: l.rent || 0, tenant: e.name, accepted: true };
+      const startMonth = e.sentAt ? monthKey(new Date(e.sentAt)) : currentMonth;
+      return {
+        key: 'e' + e.id, enquiryId: e.id, listingId: l.id, title: l.title, locality: l.locality, bhk: l.bhk,
+        rent: l.rent || 0, tenant: e.name, accepted: true, startMonth,
+      };
     })
     .filter(Boolean);
-  const rentRows = acceptedRows.length
-    ? acceptedRows
+
+  const markKey = (r, mk) => `l${r.listingId}:e${r.enquiryId}:${mk}`;
+  const rowsForMonth = (mk) => acceptedRows.filter((r) => r.startMonth <= mk);
+  const summaryFor = (mk) => {
+    const rows = rowsForMonth(mk);
+    const expected = rows.reduce((s, r) => s + r.rent, 0);
+    const received = rows.filter((r) => marks[markKey(r, mk)]).reduce((s, r) => s + r.rent, 0);
+    return { rows, expected, received, pending: expected - received };
+  };
+  const monthSummary = summaryFor(month);
+
+  const historyMonths = (() => {
+    if (!acceptedRows.length) return [currentMonth];
+    const start = acceptedRows.map((r) => r.startMonth).sort()[0];
+    const startAt = start < currentMonth ? start : currentMonth;
+    const out = [];
+    let k = currentMonth;
+    let guard = 0;
+    while (k >= startAt && guard < 36) { out.push(k); k = shiftMonth(k, -1); guard++; }
+    if (month > currentMonth && !out.includes(month)) out.unshift(month);
+    return out;
+  })();
+
+  const togglePaid = async (r) => {
+    const key = markKey(r, month);
+    const paid = !marks[key];
+    setBusyKey(key);
+    try {
+      const res = await apij('/api/landlord/rent-marks', {
+        key, listingId: r.listingId, enquiryId: r.enquiryId, tenant: r.tenant, month, amount: r.rent, paid,
+      });
+      setMarks(res?.marks || {});
+      showToast(paid ? `✅ ${inr(r.rent)} marked received for ${monthShort(month)}` : `Marked pending for ${monthShort(month)}`);
+    } catch (e) {
+      showToast('Could not save: ' + e.message);
+    } finally { setBusyKey(''); }
+  };
+
+  const fallbackRows = acceptedRows.length
+    ? []
     : llListings.map((l) => ({ key: 'l' + l.id, listingId: l.id, title: l.title, locality: l.locality, bhk: l.bhk, rent: l.rent || 0, accepted: false }));
-  const totalRent = rentRows.reduce((s, r) => s + r.rent, 0);
-  const month = new Date().toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+  const fallbackTotal = fallbackRows.reduce((s, r) => s + r.rent, 0);
 
   return (
     <div id="view-ll-rent" className="view active">
@@ -1231,6 +1303,16 @@ export function LandlordRent() {
         <div className="hdr-inner">
           <div className="tab-ey" style={{ color: 'var(--gold)' }}>Finance</div>
           <div className="tab-ttl" style={{ color: 'var(--cream)' }}><strong>Rent overview</strong></div>
+          <div className="sp-month-nav" style={{ marginTop: 14, marginBottom: 0 }}>
+            <button type="button" className="sp-month-btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Previous month">‹</button>
+            <div className="sp-month-lbl">
+              {monthName(month)}
+              {month !== currentMonth && (
+                <button type="button" className="sp-month-today" onClick={() => setMonth(currentMonth)}>This month</button>
+              )}
+            </div>
+            <button type="button" className="sp-month-btn" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Next month">›</button>
+          </div>
         </div>
       </div>
       <div style={{ padding: '14px 16px' }} id="ll-rent-grid">
@@ -1243,32 +1325,93 @@ export function LandlordRent() {
         ) : (
           <>
             <div className="section-box">
-              <div className="sb-title">📊 {month} — Expected Income</div>
-              {acceptedRows.length > 0 && (
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
-                  Rent from all {acceptedRows.length} accepted home{acceptedRows.length === 1 ? '' : 's'}.
-                </div>
-              )}
-              {rentRows.map((r) => {
-                const inqCount = llEnquiries.filter((e) => e.listingId === r.listingId).length;
-                return (
-                  <div className="rent-row" key={r.key}>
-                    <div>
-                      <div className="rent-tenant">{r.title}</div>
-                      <div className="rent-prop">
-                        📍 {r.locality} · {r.bhk} BHK
-                        {r.accepted ? ` · 👤 ${r.tenant} accepted` : inqCount ? ` · 📬 ${inqCount} enquir${inqCount > 1 ? 'ies' : 'y'}` : ''}
-                      </div>
-                    </div>
-                    <div className="rent-amount">{inr(r.rent)}/mo</div>
+              <div className="sb-title">📊 {monthName(month)} — Expected Income</div>
+              {acceptedRows.length > 0 ? (
+                <>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>
+                    Rent from {monthSummary.rows.length} accepted home{monthSummary.rows.length === 1 ? '' : 's'} for {monthShort(month)}.
+                    {monthSummary.rows.length === 0 ? ' No accepted tenant started by this month.' : ''}
                   </div>
-                );
-              })}
-              <div className="cost-row total" style={{ marginTop: 8 }}><span>Total expected</span><span>{inr(totalRent)}/mo</span></div>
+                  {monthSummary.rows.map((r) => {
+                    const key = markKey(r, month);
+                    const isPaid = !!marks[key];
+                    return (
+                      <div className="rent-row" key={r.key}>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="rent-tenant">{r.title}</div>
+                          <div className="rent-prop">
+                            📍 {r.locality} · {r.bhk} BHK · 👤 {r.tenant} accepted
+                          </div>
+                        </div>
+                        <div className="rent-marked">
+                          <div className="rent-amount">{inr(r.rent)}</div>
+                          <button
+                            type="button"
+                            className={'rent-pay-btn' + (isPaid ? ' paid' : '')}
+                            disabled={busyKey === key}
+                            onClick={() => togglePaid(r)}
+                          >
+                            {isPaid ? 'Received ✓' : 'Mark received'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <div className="cost-row" style={{ marginTop: 6 }}><span>Total expected</span><span>{inr(monthSummary.expected)}</span></div>
+                  <div className="cost-row"><span>Received</span><span style={{ color: 'var(--ok)', fontWeight: 700 }}>{inr(monthSummary.received)}</span></div>
+                  <div className="cost-row total"><span>Pending</span><span>{inr(monthSummary.pending)}</span></div>
+                </>
+              ) : (
+                <>
+                  {fallbackRows.map((r) => {
+                    const inqCount = llEnquiries.filter((e) => e.listingId === r.listingId).length;
+                    return (
+                      <div className="rent-row" key={r.key}>
+                        <div>
+                          <div className="rent-tenant">{r.title}</div>
+                          <div className="rent-prop">
+                            📍 {r.locality} · {r.bhk} BHK
+                            {inqCount ? ` · 📬 ${inqCount} enquir${inqCount > 1 ? 'ies' : 'y'}` : ''}
+                          </div>
+                        </div>
+                        <div className="rent-amount">{inr(r.rent)}/mo</div>
+                      </div>
+                    );
+                  })}
+                  <div className="cost-row total" style={{ marginTop: 8 }}><span>Total expected</span><span>{inr(fallbackTotal)}/mo</span></div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10, lineHeight: 1.55 }}>
+                    Accept an enquiry to start tracking monthly rent and mark each month as received.
+                  </div>
+                </>
+              )}
             </div>
+
+            {acceptedRows.length > 0 && (
+              <div className="section-box">
+                <div className="sb-title">🗓 Month history</div>
+                {historyMonths.map((mk) => {
+                  const h = summaryFor(mk);
+                  const active = mk === month;
+                  return (
+                    <button type="button" className={'sp-hist-row' + (active ? ' active' : '')} key={mk} onClick={() => setMonth(mk)}>
+                      <div style={{ minWidth: 0, textAlign: 'left' }}>
+                        <div className="sp-hist-m">{monthName(mk)}{mk === currentMonth ? ' · Now' : ''}</div>
+                        <div className="sp-hist-sub">{inr(h.expected)} expected · {inr(h.received)} received</div>
+                      </div>
+                      <span className={'sp-hist-badge' + (h.pending > 0 ? ' due' : ' ok')}>
+                        {h.pending > 0 ? `${inr(h.pending)} pending` : (h.expected > 0 ? '✓ Received' : 'No rent')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <div className="section-box">
               <div className="sb-title">💡 Rent Manager</div>
-              <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>Full rent tracking (mark paid, send receipts, flag disputes) is coming soon. For now you can see your expected monthly income above.</div>
+              <div style={{ fontSize: 12.5, color: 'var(--ink2)', lineHeight: 1.6 }}>
+                Mark the rent you received for each month. Marks are saved to your account, sync across app and web, and each month keeps its own history. A tenant counts from the month of their accepted enquiry.
+              </div>
             </div>
           </>
         )}

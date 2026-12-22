@@ -77,8 +77,12 @@ alter table public.profiles  enable row level security;
 alter table public.listings  enable row level security;
 alter table public.enquiries enable row level security;
 
--- Private, server-backed state for a tenant's shared-expense ledger.
+-- Private, server-backed state for a user's rent splitter and rent marks.
 -- The current product deliberately keeps this separate from landlord data.
+-- split_data stores: legacy members/bills/settled, groups[] (shared split
+-- groups with month-wise bills, settled payments, activity and invites),
+-- sharedWith[] (groups joined from other owners) and rentMarks{} (month-wise
+-- landlord rent received marks). No extra tables are needed.
 create table if not exists public.tenant_private_data (
   owner_id    uuid primary key references public.profiles(id) on delete cascade,
   split_data  jsonb not null default '{"members":[],"bills":[]}',

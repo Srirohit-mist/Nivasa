@@ -14,7 +14,7 @@ import MapView from './pages/MapView.jsx';
 import Match from './pages/Match.jsx';
 import Compare from './pages/Compare.jsx';
 import Profile from './pages/Profile.jsx';
-import Split from './pages/Split.jsx';
+import Split, { SplitJoin } from './pages/Split.jsx';
 import Agreement from './pages/Agreement.jsx';
 import Condition from './pages/Condition.jsx';
 import Workspace from './pages/Workspace.jsx';
@@ -213,6 +213,7 @@ function Shell() {
               <Route path="/match" element={<Match />} />
               <Route path="/compare" element={<Compare />} />
               <Route path="/split" element={<Split />} />
+              <Route path="/split/join/:token" element={<SplitJoin />} />
               <Route path="/agreement" element={<Agreement />} />
               <Route path="/profile" element={<Authed><Profile /></Authed>} />
               <Route path="/condition" element={<Authed><Condition /></Authed>} />

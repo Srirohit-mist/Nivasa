@@ -1362,3 +1362,62 @@ button.cam-add{font-family:var(--font-sans)}
 @media (min-width:600px){.cine-art{width:min(56vw,430px)}.cine-arch{width:min(72vw,620px);height:min(72vw,620px)}.cine-word{font-size:56px}}
 @media (max-width:380px){.cine-art{width:min(78vw,330px)}.cine-word{font-size:38px}}
 @media (prefers-reduced-motion:reduce){.cine-fx *{transition:none!important;animation:none!important}}
+
+/* ══ RENT SPLITTER — shared groups, months, history, invites ══ */
+.sp-group-row{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.sp-group-select{flex:1;min-width:0;background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:9px 12px;font:600 13px var(--font-sans);cursor:pointer;-webkit-appearance:none;appearance:none;text-overflow:ellipsis}
+.sp-group-select option{color:var(--ink);background:#fff}
+.sp-icon-btn{width:36px;height:36px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);color:#fff;border-radius:10px;font-size:15px;cursor:pointer}
+.sp-month-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;background:rgba(255,255,255,.10);border-radius:12px;padding:6px 8px;margin-bottom:12px}
+.sp-month-btn{width:34px;height:34px;flex-shrink:0;background:rgba(255,255,255,.16);border:none;color:#fff;border-radius:10px;font-size:20px;line-height:1;cursor:pointer}
+.sp-month-lbl{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;font:700 13.5px var(--font-sans);white-space:nowrap}
+.sp-month-today{background:rgba(255,255,255,.22);border:none;color:#fff;font:700 10.5px var(--font-sans);padding:4px 8px;border-radius:999px;cursor:pointer}
+.sp-total-status{font:600 11.5px var(--font-sans);color:rgba(255,255,255,.86);margin-top:6px}
+.sp-share-btn{width:100%;margin-top:12px;background:var(--gold);color:#1B2A22;border:none;border-radius:12px;padding:11px 12px;font:700 13px var(--font-sans);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
+.sp-share-btn:active{transform:scale(.98)}
+.sp-incoming-card{display:flex;align-items:center;gap:10px;background:var(--white);border-radius:var(--r-md);padding:12px;margin-bottom:8px;box-shadow:var(--sh-sm);border-left:4px solid var(--gold)}
+.sp-incoming-info{flex:1;min-width:0}
+.sp-incoming-ttl{font:700 13px var(--font-sans);color:var(--ink)}
+.sp-incoming-sub{font-size:11.5px;color:var(--muted);line-height:1.4}
+.sp-incoming-btns{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.sp-decline-btn{background:transparent;border:1.5px solid var(--cream2);color:var(--muted);border-radius:10px;padding:6px 10px;font:700 11px var(--font-sans);cursor:pointer;white-space:nowrap}
+.sp-pending-tag,.sp-offline-tag{margin-left:6px;font:700 9px var(--font-sans);text-transform:uppercase;letter-spacing:.4px;padding:2px 6px;border-radius:999px;vertical-align:middle;white-space:nowrap}
+.sp-pending-tag{background:var(--warn-bg);color:var(--warn)}
+.sp-offline-tag{background:var(--cream3);color:var(--muted)}
+.sp-member-ic{background:none;border:none;color:var(--sage);font-size:14px;cursor:pointer;padding:2px 4px}
+.sp-paid-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--cream2)}
+.sp-paid-row:last-child{border-bottom:none}
+.sp-paid-ico{width:34px;height:34px;border-radius:10px;background:var(--ok-bg);display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.sp-paid-info{flex:1;min-width:0}
+.sp-paid-ttl{font:600 13px var(--font-sans);color:var(--ink)}
+.sp-paid-sub{font-size:11px;color:var(--muted)}
+.sp-hist-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;background:none;border:none;border-bottom:1px solid var(--cream2);border-radius:0;padding:10px 0;cursor:pointer;font-family:inherit}
+.sp-hist-row:last-child{border-bottom:none}
+.sp-hist-row.active{background:var(--cream3);border-radius:10px;padding-left:8px;padding-right:8px;border-bottom-color:transparent}
+.sp-hist-m{font:600 13px var(--font-sans);color:var(--ink)}
+.sp-hist-sub{font-size:11px;color:var(--muted);margin-top:1px}
+.sp-hist-badge{font:700 10.5px var(--font-sans);padding:4px 8px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+.sp-hist-badge.ok{background:var(--ok-bg);color:var(--ok)}
+.sp-hist-badge.due{background:var(--warn-bg);color:var(--warn)}
+.sp-act-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid var(--cream2)}
+.sp-act-row:last-child{border-bottom:none}
+.sp-act-ico{width:30px;height:30px;border-radius:9px;background:var(--cream3);display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+.sp-act-info{flex:1;min-width:0}
+.sp-act-text{font:500 12px var(--font-sans);color:var(--ink2);line-height:1.45}
+.sp-act-sub{font-size:10.5px;color:var(--muted);margin-top:1px}
+.sp-hint{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
+.sp-invite-ok{font-size:12.5px;color:var(--ink2);line-height:1.55;margin-bottom:10px}
+.sp-link-box{background:var(--cream3);border:1px dashed var(--parchment);border-radius:10px;padding:10px 12px;font:500 11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink2);word-break:break-all;user-select:all}
+.sp-text-btn{display:block;width:100%;background:none;border:none;color:var(--forest);font:600 13px var(--font-sans);padding:12px 0 2px;cursor:pointer;text-align:center}
+.sp-invite-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--cream2)}
+.sp-invite-row:last-child{border-bottom:none}
+.sp-invite-name{font:600 12.5px var(--font-sans);color:var(--ink)}
+.sp-invite-sub{font-size:11px;color:var(--muted);word-break:break-word}
+.sp-invite-act{background:transparent;border:1.5px solid var(--sage);color:var(--sage);border-radius:8px;padding:4px 8px;font:700 10.5px var(--font-sans);cursor:pointer;white-space:nowrap}
+.sp-invite-x{background:none;border:none;color:var(--muted2);cursor:pointer;font-size:14px;padding:2px 4px}
+.sp-join-facts{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px;margin:10px 0 14px;font-size:11.5px;color:var(--muted)}
+.rent-marked{display:flex;align-items:center;gap:8px;flex-shrink:0;margin-left:8px}
+.rent-pay-btn{background:var(--cream3);border:1.5px solid var(--cream2);color:var(--ink2);border-radius:9px;padding:6px 10px;font:700 11px var(--font-sans);cursor:pointer;white-space:nowrap}
+.rent-pay-btn.paid{background:var(--ok-bg);border-color:rgba(14,124,74,.3);color:var(--ok)}
+.rent-pay-btn:disabled{opacity:.6;cursor:wait}
+@media (max-width:420px){.sp-group-select{font-size:12.5px}.sp-incoming-card{flex-wrap:wrap}.sp-incoming-btns{width:100%;justify-content:flex-end}.rent-marked{flex-direction:column;align-items:flex-end;gap:4px}}

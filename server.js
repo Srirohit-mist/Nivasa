@@ -5,6 +5,7 @@ const path    = require('path');
 const crypto  = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
 const notify = require('./notify');
+const registerSplitRoutes = require('./splits');
 
 const app = express();
 app.disable('x-powered-by');
@@ -1160,28 +1161,26 @@ app.post('/api/recommend', async (req, res) => {
 });
 
 /* ═══════════════════════════════════════
-   TENANT PRIVATE DATA — shared expenses
+   RENT SPLITTER — shared groups, invites,
+   month history, activity and rent marks
 ═══════════════════════════════════════ */
+registerSplitRoutes(app, { supa, auth, broadcastChange });
+
+/* Legacy single-ledger API — kept so older installed apps keep working.
+   It reads and writes the first owned split group in the shared store. */
 app.get('/api/tenant/split', auth, requireTenant, async (req, res) => {
   try {
-    const { data, error } = await supa.from('tenant_private_data').select('split_data, updated_at').eq('owner_id', req.user.id).maybeSingle();
-    if (error) throw error;
-    res.json({ data: data?.split_data || { members: [], bills: [] }, updatedAt: data?.updated_at || null });
+    const data = await app.locals.splitLegacy.legacyGet(req.user);
+    res.json({ data, updatedAt: null });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.put('/api/tenant/split', auth, requireTenant, async (req, res) => {
   try {
-    const split = req.body?.data;
-    if (!split || !Array.isArray(split.members) || !Array.isArray(split.bills)) return res.status(400).json({ error: 'Invalid shared-expense data.' });
-    if (split.members.length > 25 || split.bills.length > 500) return res.status(400).json({ error: 'Shared-expense data is too large.' });
-    const { error } = await supa.from('tenant_private_data').upsert({
-      owner_id: req.user.id, split_data: split, updated_at: new Date().toISOString(),
-    }, { onConflict: 'owner_id' });
-    if (error) throw error;
-    await broadcastChange({ kind: 'split', userId: req.user.id });
+    await app.locals.splitLegacy.legacyPut(req.user, req.body?.data);
+    await broadcastChange({ kind: 'split', action: 'update', actorId: req.user.id });
     res.json({ success: true });
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(e.status || 500).json({ error: e.message }); }
 });
 
 /* ═══════════════════════════════════════

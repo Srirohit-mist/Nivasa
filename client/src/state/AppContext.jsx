@@ -236,6 +236,7 @@ export function AppProvider({ children }) {
     knownRef.current = new Map();
     setKnown(new Map());
     setWorkspaceTick(0);
+    setLastEvent(null);
     listSigRef.current = '';
     statsSigRef.current = '';
     enqSigRef.current = '';
@@ -681,7 +682,7 @@ export function AppProvider({ children }) {
     channel.on('broadcast', { event: 'change' }, (msg) => {
       const payload = msg?.payload;
       if (!payload) return;
-      if (payload.kind === 'split') {
+      if (payload.kind === 'split' || payload.kind === 'rent') {
         setLastEvent({ ...payload, _t: Date.now() });
         return;
       }
